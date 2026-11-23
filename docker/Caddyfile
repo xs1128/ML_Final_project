@@ -1,0 +1,33 @@
+# HTTPS with Caddy's local CA so phone browsers get a secure context.
+# Set LAN_IP (e.g. LAN_IP=192.168.1.20) when starting compose so phones on the same network can connect.
+{
+	local_certs
+	skip_install_trust
+	auto_https disable_redirects
+}
+
+(app) {
+	request_body {
+		max_size 25MB
+	}
+
+	handle /api/* {
+		reverse_proxy api:8000
+	}
+
+	handle {
+		root * /srv
+		file_server
+	}
+}
+
+# Phones on the LAN: HTTPS with Caddy's local CA
+localhost:8443, {$LAN_IP}:8443 {
+	tls internal
+	import app
+}
+
+# Desktop development (published on 127.0.0.1 only; localhost counts as a secure context)
+http://:8080 {
+	import app
+}

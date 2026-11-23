@@ -1,0 +1,195 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#FAF7F2" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#16181D" media="(prefers-color-scheme: dark)">
+  <title>米色寶寶色彩篩選器</title>
+  <link rel="stylesheet" href="css/style.css">
+  <script type="module" src="js/app.js"></script>
+</head>
+<body>
+  <header class="topbar">
+    <button class="brand" data-go="home" aria-label="回首頁">
+      <span class="logo" aria-hidden="true"><i></i><i></i><i></i><i></i></span>
+      <span>色彩篩選器</span>
+    </button>
+    <div class="topbar-right">
+      <button id="modeBadge" class="badge" hidden>示範模式</button>
+      <button id="ageChip" class="chip" data-go="home" aria-label="修改寶寶月齡">6 個月</button>
+    </div>
+  </header>
+
+  <main>
+    <!-- ───────────── 首頁：月齡 + 拍照 ───────────── -->
+    <section class="screen" data-screen="home">
+      <div class="hero">
+        <h1>這個玩具的顏色，<br>寶寶看得清楚嗎？</h1>
+        <p>拍一張照片，看看顏色適不適合寶寶現在的視覺發展，以及在寶寶眼中的樣子。</p>
+      </div>
+
+      <div class="card age-card">
+        <div class="card-head">
+          <h2>孩子幾個月大？</h2>
+          <span id="stageName" class="tag"></span>
+        </div>
+        <div class="age-control">
+          <button class="icon-btn" id="ageMinus" aria-label="減少一個月">−</button>
+          <output id="ageValue" for="ageRange" aria-live="polite">6 個月</output>
+          <button class="icon-btn" id="agePlus" aria-label="增加一個月">+</button>
+        </div>
+        <input type="range" id="ageRange" min="0" max="60" step="1" value="6" aria-label="寶寶月齡">
+        <div class="range-labels" aria-hidden="true"><span>出生</span><span>1 歲</span><span>2 歲</span><span>3 歲</span><span>4 歲</span><span>5 歲</span></div>
+        <p id="stageSummary" class="stage-summary"></p>
+      </div>
+
+      <div class="actions">
+        <label class="btn btn-primary btn-lg" for="fileCamera">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4h6l1.5 2H20a1 1 0 0 1 1 1v11a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h3.5z"/><circle cx="12" cy="12.5" r="3.5"/></svg>
+          拍照掃描
+        </label>
+        <input id="fileCamera" class="visually-hidden" type="file" accept="image/*" capture="environment">
+        <label class="btn btn-secondary" for="fileAlbum">從相簿選擇</label>
+        <input id="fileAlbum" class="visually-hidden" type="file" accept="image/*">
+      </div>
+
+      <div class="card">
+        <h3>沒有照片？試試範例</h3>
+        <div class="sample-grid">
+          <button class="sample" data-sample="samples/beige.jpg">
+            <img src="samples/beige.jpg" alt="" loading="lazy">
+            <span>米色系玩具</span>
+          </button>
+          <button class="sample" data-sample="samples/colorful.jpg">
+            <img src="samples/colorful.jpg" alt="" loading="lazy">
+            <span>鮮豔玩具</span>
+          </button>
+        </div>
+      </div>
+
+      <details class="card tips">
+        <summary>拍照小技巧</summary>
+        <ul>
+          <li>在物品旁放一張<strong>灰卡</strong>或色卡，顏色會更準（一般白紙含螢光劑，不建議）。</li>
+          <li>關掉手機的美顏、濾鏡與 HDR。</li>
+          <li>讓物品佔畫面中央一半以上，避免強烈陰影。</li>
+        </ul>
+      </details>
+    </section>
+
+    <!-- ───────────── 選取物件 ───────────── -->
+    <section class="screen" data-screen="select" hidden>
+      <h2 class="screen-title">點一下要分析的物件</h2>
+      <p class="muted" id="selectHint">點選照片中的玩具或家具。</p>
+      <div class="photo-stage">
+        <canvas id="selectCanvas" aria-label="照片，點一下選取物件"></canvas>
+        <div id="detectStatus" class="stage-status" hidden>尋找物件中…</div>
+      </div>
+      <div id="sizeControl" class="segmented" role="radiogroup" aria-label="取色範圍" hidden>
+        <span class="segmented-label">取色範圍</span>
+        <button role="radio" data-size="0.12" aria-checked="false">小</button>
+        <button role="radio" data-size="0.2" aria-checked="true">中</button>
+        <button role="radio" data-size="0.32" aria-checked="false">大</button>
+      </div>
+      <div class="bottom-bar">
+        <button class="btn btn-secondary" data-go="home">重拍</button>
+        <button class="btn btn-primary" id="analyzeBtn" disabled>開始分析</button>
+      </div>
+    </section>
+
+    <!-- ───────────── 分析中 ───────────── -->
+    <section class="screen screen-loading" data-screen="loading" hidden>
+      <div class="loader" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
+      <ol class="steps" id="loadingSteps" aria-live="polite">
+        <li>切出物件</li>
+        <li>校正顏色</li>
+        <li>計算色彩特徵</li>
+        <li>判斷適合度</li>
+      </ol>
+    </section>
+
+    <!-- ───────────── 結果 ───────────── -->
+    <section class="screen" data-screen="result" hidden>
+      <div class="card result-hero" id="resultHero">
+        <div class="result-top">
+          <canvas id="resultThumb" class="thumb" aria-hidden="true"></canvas>
+          <div class="vis">
+            <span class="vis-age" id="visAge"></span>
+            <strong class="vis-level" id="visLevel"><i class="vis-dot" aria-hidden="true"></i><span></span></strong>
+            <span class="vis-hint" id="visHint"></span>
+          </div>
+        </div>
+        <ul class="findings" id="findings"></ul>
+      </div>
+
+      <div class="card">
+        <h3>各月齡的明顯程度</h3>
+        <ol class="stage-strip" id="stageStrip"></ol>
+        <div class="legend" aria-hidden="true">
+          <span><i class="lvl-high"></i>明顯</span><span><i class="lvl-mid"></i>普通</span><span><i class="lvl-low"></i>不太明顯</span>
+        </div>
+      </div>
+
+      <div class="card">
+        <h3>主要顏色</h3>
+        <p class="muted small">大人叫得出顏色名稱，不代表顏色夠鮮明；寶寶較容易注意到高彩度的顏色。</p>
+        <ul id="colorList" class="color-list"></ul>
+      </div>
+
+      <div class="card">
+        <div class="card-head">
+          <h3>寶寶視角</h3>
+          <span class="tag">示意</span>
+        </div>
+        <div class="compare" id="compare">
+          <canvas id="cmpAdult"></canvas>
+          <canvas id="cmpBaby"></canvas>
+          <div class="compare-handle" aria-hidden="true"></div>
+          <span class="compare-label left" id="cmpBabyLabel">寶寶</span>
+          <span class="compare-label right">大人</span>
+          <input type="range" id="compareRange" min="0" max="100" value="50" aria-label="左右拖曳比較寶寶與大人看到的畫面">
+        </div>
+        <div class="chips" id="babyAgeChips" role="radiogroup" aria-label="模擬月齡"></div>
+        <p class="muted small" id="babyCaption"></p>
+      </div>
+
+      <div class="card">
+        <h3 id="suggestTitle">建議搭配這些顏色</h3>
+        <p id="suggestText" class="muted"></p>
+        <ul id="suggestList" class="suggest-list"></ul>
+      </div>
+
+      <div class="card milestone">
+        <div class="card-head">
+          <h3 id="milestoneTitle">這個階段的視覺發展</h3>
+          <span id="milestoneStage" class="tag"></span>
+        </div>
+        <h4>辨色能力</h4>
+        <ul id="milestoneColor"></ul>
+        <div id="milestoneWorldWrap">
+          <h4>看到的世界</h4>
+          <ul id="milestoneWorld"></ul>
+        </div>
+        <p id="milestoneTip" class="tip"></p>
+        <p class="muted small">資料來源：幼教系整理（Skelton et al., 2022 等）</p>
+      </div>
+
+      <details class="card">
+        <summary>色彩指標</summary>
+        <table class="feature-table" id="featureTable"></table>
+        <p class="muted small" id="featureNote"></p>
+      </details>
+
+      <p class="disclaimer">本工具提供色彩參考，不是醫療或發展評估。低彩度不代表孩子看不到這個顏色，只是較不容易成為明顯的視覺線索。若對孩子的視力有疑慮，請諮詢兒科或眼科醫師。</p>
+
+      <div class="bottom-bar">
+        <button class="btn btn-secondary" data-go="home">回首頁</button>
+        <button class="btn btn-primary" id="rescanBtn">再掃一件</button>
+      </div>
+    </section>
+  </main>
+
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+</body>
+</html>

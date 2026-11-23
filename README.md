@@ -1,0 +1,226 @@
+# 米色寶寶色彩篩選器（Beyond Beige Babies）
+
+家長用手機拍下玩具或家具，系統判斷它的顏色是否適合嬰幼兒的視覺發展，並模擬寶寶眼中的樣子。
+模型推論在伺服器端 GPU 執行，手機瀏覽器只負責拍照與顯示結果。
+
+> **目前進度**：開發環境與前端介面已完成。後端的 `/api/detect`、`/api/analyze`、`/api/babyview` 尚未實作，
+> 前端會自動切換成**示範模式**（右上角顯示「示範模式」），改由瀏覽器粗略估算結果，僅供介面展示，
+> 不是 [PLAN.md](PLAN.md) 中的正式方法。
+
+---
+
+## 1. 環境需求
+
+| 項目 | 說明 |
+|------|------|
+| 作業系統 | Linux（已在 Ubuntu 上測試） |
+| Docker | Docker Engine + Compose v2（`docker compose version` 能執行） |
+| GPU | NVIDIA 顯示卡 + 驅動程式 + [NVIDIA Container Toolkit](https://docs.nvidia.com/datacenter/cloud-native/container-toolkit/latest/install-guide.html) |
+| 網路 | 第一次建置要下載約 3 GB 的映像與模型權重 |
+
+確認 Docker 可以使用 GPU：
+
+```bash
+docker run --rm --gpus all nvidia/cuda:12.4.1-base-ubuntu22.04 nvidia-smi
+```
+
+> 沒有 NVIDIA GPU 時，刪掉 `docker/compose.yaml` 中 `deploy:` 那一段即可用 CPU 執行（推論會較慢）。
+
+---
+
+## 2. 快速開始
+
+以下指令都在專案根目錄（本 README 所在目錄）執行。
+
+### 2.1 建置映像（第一次或修改 `docker/requirements.txt` 後）
+
+```bash
+docker compose -f docker/compose.yaml build
+```
+
+### 2.2 啟動服務
+
+只在本機電腦使用：
+
+```bash
+docker compose -f docker/compose.yaml up -d
+```
+
+要讓**同一個 Wi-Fi 的手機**連線，先查電腦的區網 IP，啟動時帶入 `LAN_IP`：
+
+```bash
+hostname -I | awk '{print $1}'
+```
+
+```bash
+LAN_IP=192.168.2.123 docker compose -f docker/compose.yaml up -d
+```
+
+（把 `192.168.2.123` 換成上一個指令查到的 IP。）
+
+### 2.3 確認服務正常
+
+```bash
+curl http://localhost:8080/api/health
+```
+
+正常會回傳類似：
+
+```json
+{"status":"ok","torch":"2.5.1+cu124","cuda":true,"device":"NVIDIA GeForce RTX 4050 Laptop GPU"}
+```
+
+`cuda` 為 `false` 代表容器沒有拿到 GPU，請見 [§6 疑難排解](#6-疑難排解)。
+
+---
+
+## 3. 使用方式
+
+### 3.1 在電腦上
+
+用瀏覽器開啟 <http://localhost:8080>（只開放給本機，不需要憑證）。
+
+也可以用 <https://localhost:8443>；第一次會看到「連線不是私人連線」之類的警告，這是因為憑證由本機 Caddy 自行簽發，選擇「進階 → 繼續前往」即可。
+
+### 3.2 操作流程
+
+1. **輸入月齡**：首頁用滑桿或 −／＋ 設定孩子月齡（0–5 歲），下次開啟會記住。
+2. **拍照**：點「拍照掃描」或「從相簿選擇」；沒有照片時可點「試試範例」的兩張範例照片。
+3. **選物件**：在照片上點一下要分析的玩具或家具。示範模式下會以圓圈表示取色範圍，可用「小／中／大」調整。
+4. **看結果**：
+   - **明顯程度**：這個物品對目前年齡的孩子是「明顯／普通／不太明顯」
+   - **提醒卡**：依研究資料，針對這個年齡與偵測到的狀況（低彩度、藍色、與背景相近…）給出提醒與出處
+   - **各月齡的明顯程度**：0–1 個月到 4–5 歲共 10 個階段
+   - **主要顏色**：大人看到的色名、彩度高低，以及寶寶的色類（藍紅黃綠紫，3 個月以上顯示）
+   - **寶寶視角**：左右拖曳比較孩子與大人看到的畫面，可切換新生兒／1／3／6／12 個月
+   - **建議搭配的顏色**、**這個階段的視覺發展**（含生活舉例）、**色彩指標**（展開看數值與偵測到的條件）
+5. 點「再掃一件」繼續，或「回首頁」修改月齡。手機的返回鍵也可以回到上一步。
+
+年齡分段、提醒規則（月齡 × 條件 → 文字與出處）、判斷門檻、發展里程與寶寶視角參數都在 [web/data/stages.json](web/data/stages.json)，內容整理自客戶的研究資料，幼教系可以直接修改，重新整理頁面即生效。研究資料尚未涵蓋的部分列在該檔的 `_gaps`。
+
+### 3.3 在手機上
+
+1. 手機與電腦連到**同一個 Wi-Fi**。
+2. 手機瀏覽器開啟 `https://<LAN_IP>:8443`（例如 `https://192.168.2.123:8443`）。
+3. 出現憑證警告時選擇繼續前往。
+4. 依 [§3.2](#32-操作流程) 操作；「拍照掃描」會直接開啟手機相機。
+
+**拍照建議**（讓之後的色彩分析更準確）：
+
+- 物品旁邊放一張**灰卡**或 **ColorChecker** 色卡（不要用一般白紙，白紙常含螢光增白劑）。
+- 關閉手機的美顏、濾鏡與 HDR。
+- 物品盡量佔畫面中央的一半以上。
+
+### 3.4 不想每次看到憑證警告（可選）
+
+把 Caddy 的根憑證匯出後，安裝到手機或電腦的「信任的憑證」：
+
+```bash
+docker compose -f docker/compose.yaml cp web:/data/caddy/pki/authorities/local/root.crt ./caddy-root.crt
+```
+
+- **iPhone**：把檔案傳到手機 → 設定 → 一般 → VPN 與裝置管理 → 安裝描述檔 → 再到 一般 → 關於本機 → 憑證信任設定 → 開啟。
+- **Android**：設定 → 安全性 → 加密與憑證 → 安裝憑證 → CA 憑證。
+
+---
+
+## 4. 服務一覽
+
+| 服務 | 用途 | 位址 | 預設是否啟動 |
+|------|------|------|-------------|
+| `web` | Caddy：前端網頁、HTTPS、把 `/api` 轉給後端 | `http://localhost:8080`（僅本機）、`https://<LAN_IP>:8443` | 是 |
+| `api` | FastAPI + PyTorch（GPU），修改 `app/` 後自動重新載入 | `http://127.0.0.1:8000`（僅本機） | 是 |
+| `lab` | JupyterLab，做資料分析與評估實驗 | `http://127.0.0.1:8888` | 否（`dev` profile） |
+
+### API
+
+| 方法 | 路徑 | 狀態 | 說明 |
+|------|------|------|------|
+| GET | `/api/health` | ✅ 可用 | 服務與 GPU 狀態 |
+| POST | `/api/detect` | 🚧 開發中 | 上傳照片，回傳候選物件框 |
+| POST | `/api/analyze` | 🚧 開發中 | 照片 + 月齡 + 物件 → 特徵、適合度、配色建議 |
+| POST | `/api/babyview` | 🚧 開發中 | 照片 + 月齡 → 寶寶視角模擬影像 |
+
+尚未實作的端點回 404 時，前端自動改用示範模式；完整的請求／回應格式寫在 [web/js/api.js](web/js/api.js) 開頭，後端照此實作後前端不需修改。
+
+API 互動文件：<http://127.0.0.1:8000/docs>
+
+### JupyterLab
+
+```bash
+docker compose -f docker/compose.yaml --profile dev up -d lab
+```
+
+瀏覽 <http://127.0.0.1:8888>，token 預設為 `beige`。要改 token：
+
+```bash
+JUPYTER_TOKEN=自訂密碼 docker compose -f docker/compose.yaml --profile dev up -d lab
+```
+
+專案目錄掛載在容器的 `/workspace`，在 Jupyter 中建立或修改的檔案會直接出現在本機。
+
+---
+
+## 5. 常用指令
+
+| 目的 | 指令 |
+|------|------|
+| 查看服務狀態 | `docker compose -f docker/compose.yaml ps` |
+| 查看 API log | `docker compose -f docker/compose.yaml logs -f api` |
+| 進入 API 容器 | `docker compose -f docker/compose.yaml exec api bash` |
+| 重啟前端（改了 `Caddyfile`） | `docker compose -f docker/compose.yaml restart web` |
+| 停止所有服務 | `docker compose -f docker/compose.yaml --profile dev down` |
+| 停止並清除模型快取與憑證 | `docker compose -f docker/compose.yaml --profile dev down -v` |
+
+- `app/`、`configs/` 修改後 API 會自動重新載入；`web/` 修改後重新整理瀏覽器即可。
+- 模型權重（YOLO-World、MobileSAM 等）存在 Docker volume `cache` 中，第一次使用時自動下載，之後不會重複下載；`down -v` 會刪掉它們。
+
+---
+
+## 6. 疑難排解
+
+| 症狀 | 可能原因與解法 |
+|------|---------------|
+| `/api/health` 回傳 `"cuda": false` | 確認 `nvidia-smi` 在主機上正常；安裝 NVIDIA Container Toolkit 後執行 `sudo nvidia-ctk runtime configure --runtime=docker && sudo systemctl restart docker`。 |
+| `could not select device driver "nvidia"` | 同上，NVIDIA Container Toolkit 未安裝或 Docker 未重啟。 |
+| 手機打不開頁面 | ① 手機與電腦是否同一個 Wi-Fi（訪客網路通常互相隔離）；② 啟動時是否有帶 `LAN_IP`；③ 主機防火牆是否放行：`sudo ufw allow 8443/tcp`。 |
+| 手機出現 SSL / 憑證錯誤且無法繼續 | `LAN_IP` 與實際 IP 不符（例如換了網路），用正確的 `LAN_IP` 重新執行 `up -d`。 |
+| 頁面顯示「無法連線到伺服器」 | API 還在啟動，等幾秒；或用 `logs -f api` 查看錯誤。 |
+| `port is already allocated` | 8443 / 8000 / 8888 被其他程式佔用，關閉該程式或修改 `docker/compose.yaml` 的 `ports`。 |
+| 容器內產生的檔案權限不對 | 主機使用者 UID 不是 1000 時，建置時帶入：`UID=$(id -u) GID=$(id -g) docker compose -f docker/compose.yaml build`。 |
+| 顯示卡記憶體不足（CUDA out of memory） | 關閉其他使用 GPU 的程式；`lab` 與 `api` 同時載入模型時會各佔一份記憶體。 |
+
+---
+
+## 7. 專案結構
+
+```
+final_project/
+├── README.md          本文件
+├── PLAN.md            提案檢討與執行計畫
+├── docker/
+│   ├── Dockerfile     GPU 映像（PyTorch + ultralytics + FastAPI + JupyterLab）
+│   ├── compose.yaml   api / web / lab 服務定義
+│   ├── requirements.txt
+│   └── Caddyfile      HTTPS 與反向代理設定
+├── app/               FastAPI 後端
+├── web/               前端靜態網頁（不需 build）
+│   ├── index.html     四個畫面：首頁／選物件／分析中／結果
+│   ├── css/style.css  樣式（支援深色模式）
+│   ├── js/app.js      畫面流程與結果呈現
+│   ├── js/api.js      後端 API 呼叫與介面規格；端點未完成時切換示範模式
+│   ├── js/mock.js     示範模式的瀏覽器端估算
+│   ├── js/color.js    sRGB ⇄ CIELAB、色名
+│   ├── data/stages.json  年齡分段、提醒規則、門檻、發展里程、寶寶視角參數（整理自研究資料）
+│   └── samples/       範例照片
+├── configs/           月齡階段、規則門檻、寶寶視角參數（YAML）
+├── docs/              設計分析（app-design-analysis.md）
+├── experiments/       評估實驗程式（eda_labels.py：標註資料去重、重測信度、彩度門檻）
+└── data/              照片與標註（不進映像、不進版控）
+```
+
+---
+
+## 8. 隱私
+
+照片只在分析時送到本機伺服器，預設不保存。若要把照片加入研究資料集，須先取得家長同意，並存放在 `data/`（已列入 `.gitignore` 與 `.dockerignore`）。

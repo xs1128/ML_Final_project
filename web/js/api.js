@@ -1,0 +1,114 @@
+// API layer. Calls the FastAPI backend; when an endpoint is not implemented yet
+// (404/405/501) it falls back to the in-browser demo (mock.js) and flags `mock: true`.
+//
+// ── API contract (to be implemented in app/) ─────────────────────────────
+// POST /api/detect     form: image(jpeg)
+//   → { boxes: [{ x, y, w, h, label, score }] }            (x,y,w,h normalised 0–1)
+// POST /api/analyze    form: image(jpeg), age_months(int), selection(JSON)
+//   selection = { type: "point", x, y } | { type: "box", x, y, w, h }
+//   → { conditions: ["low_chroma", "blue", ...],      // keys of stages.json "conditions"
+//       visibility: { "<stage id>": "high"|"mid"|"low", ... },   // every stage in stages.json
+//       colors: [{ hex, name, ratio, lab: [L,a,b],
+//                  chroma_level: "low"|"mid"|"high", infant_category: "紅"|"黃"|"綠"|"藍"|"紫"|null }],
+//       features: { chroma_main /* 80th-percentile chroma */, chroma_mean, chroma_p90, high_chroma_ratio, n_colors,
+//                   object_bg_delta_e, contrast_ratio, area_ratio },
+//       suggestions: [{ hex, name, pattern? }],
+//       mask: { type: "png", data: "data:image/png;base64,..." } | selection }
+//   The reminder cards are composed in the UI from `conditions` + stages.json "rules",
+//   so wording stays editable by the education team in one file.
+// POST /api/babyview   form: image(jpeg), age_months(int)  → image/jpeg
+//   (parameters: stages.json "babyview"; see mock.js babyViewMock for the reference model)
+
+import { analyzeMock, babyViewMock } from "./mock.js";
+
+class NotImplemented extends Error {}
+
+// endpoints that answered 404/405/501 — skipped for the rest of the page session
+const missing = new Set();
+
+async function post(path, form) {
+  if (missing.has(path)) throw new NotImplemented(path);
+  let r;
+  try {
+    r = await fetch(path, { method: "POST", body: form });
+  } catch (e) {
+    throw new NotImplemented(String(e)); // no server reachable → demo mode
+  }
+  if ([404, 405, 501].includes(r.status)) {
+    missing.add(path);
+    throw new NotImplemented(`${path} ${r.status}`);
+  }
+  if (!r.ok) {
+    let msg = `${r.status}`;
+    try { msg = (await r.json()).detail || msg; } catch {}
+    throw new Error(`伺服器錯誤：${msg}`);
+  }
+  return r;
+}
+
+function canvasToBlob(canvas, maxSide = 1600) {
+  const s = Math.min(1, maxSide / Math.max(canvas.width, canvas.height));
+  let c = canvas;
+  if (s < 1) {
+    c = document.createElement("canvas");
+    c.width = Math.round(canvas.width * s);
+    c.height = Math.round(canvas.height * s);
+    c.getContext("2d").drawImage(canvas, 0, 0, c.width, c.height);
+  }
+  return new Promise((res) => c.toBlob(res, "image/jpeg", 0.92));
+}
+
+export async function health() {
+  try {
+    const r = await fetch("/api/health");
+    return r.ok ? await r.json() : null;
+  } catch {
+    return null;
+  }
+}
+
+export async function detect(canvas) {
+  const form = new FormData();
+  form.append("image", await canvasToBlob(canvas), "photo.jpg");
+  try {
+    const r = await post("/api/detect", form);
+    return { ...(await r.json()), mock: false };
+  } catch (e) {
+    if (e instanceof NotImplemented) return { boxes: [], mock: true };
+    throw e;
+  }
+}
+
+export async function analyze(canvas, selection, age, config) {
+  const form = new FormData();
+  form.append("image", await canvasToBlob(canvas), "photo.jpg");
+  form.append("age_months", String(age));
+  form.append("selection", JSON.stringify(selection));
+  try {
+    const r = await post("/api/analyze", form);
+    return { ...(await r.json()), mock: false };
+  } catch (e) {
+    if (e instanceof NotImplemented) return analyzeMock(canvas, selection, age, config);
+    throw e;
+  }
+}
+
+export async function babyView(canvas, age, config, outCanvas) {
+  const form = new FormData();
+  form.append("image", await canvasToBlob(canvas), "photo.jpg");
+  form.append("age_months", String(age));
+  try {
+    const r = await post("/api/babyview", form);
+    const bmp = await createImageBitmap(await r.blob());
+    outCanvas.width = canvas.width;
+    outCanvas.height = canvas.height;
+    outCanvas.getContext("2d").drawImage(bmp, 0, 0, canvas.width, canvas.height);
+    return { mock: false };
+  } catch (e) {
+    if (e instanceof NotImplemented) {
+      babyViewMock(canvas, age, config.babyview, outCanvas);
+      return { mock: true };
+    }
+    throw e;
+  }
+}
