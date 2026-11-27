@@ -270,7 +270,7 @@ input[type="range"] { width: 100%; accent-color: var(--primary); height: 28px; }
 
 .compare { position: relative; border-radius: var(--radius-sm); overflow: hidden; background: var(--surface-2); touch-action: pan-y; }
 .compare canvas { width: 100%; height: auto; }
-.compare #cmpBaby { position: absolute; inset: 0; clip-path: inset(0 50% 0 0); }
+.compare .cmp-baby { position: absolute; inset: 0; width: 100%; height: 100%; clip-path: inset(0 50% 0 0); }
 .compare-handle {
   position: absolute; top: 0; bottom: 0; left: 50%; width: 3px; margin-left: -1.5px; background: #fff;
   box-shadow: 0 0 6px rgba(0, 0, 0, .4); pointer-events: none;
@@ -311,6 +311,54 @@ input[type="range"] { width: 100%; accent-color: var(--primary); height: 28px; }
 .feature-table th small { display: block; font-weight: 400; color: var(--muted); }
 
 .disclaimer { font-size: .82rem; color: var(--muted); text-align: center; margin: 20px 8px; }
+
+/* ─────────── Room assessment ─────────── */
+.link {
+  background: none; border: 0; padding: 4px 2px; color: var(--c-blue); text-decoration: underline;
+  cursor: pointer; font: inherit;
+}
+.room-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 10px; }
+.room-samples { margin: 10px 0 0; color: var(--muted); }
+.room-tools { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+.room-tools .segmented button { min-width: 0; padding: 0 14px; }
+.room-counts { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+.room-counts .count {
+  display: inline-flex; align-items: center; gap: 6px; padding: 4px 12px; border-radius: 999px;
+  background: var(--lvl-soft); font-size: .88rem; font-weight: 600;
+}
+.room-counts .count i { width: 10px; height: 10px; border-radius: 50%; background: var(--lvl); }
+.palette-bar { display: flex; height: 36px; border-radius: 10px; overflow: hidden; border: 1px solid var(--line); margin: 8px 0; }
+.palette-bar i { display: block; min-width: 3px; }
+.palette-legend { list-style: none; padding: 0; margin: 0; display: flex; flex-wrap: wrap; gap: 6px 14px; font-size: .88rem; }
+.palette-legend li { display: inline-flex; align-items: center; gap: 6px; }
+.palette-legend .dot { width: 12px; height: 12px; border-radius: 50%; border: 1px solid rgba(0, 0, 0, .15); }
+.cat-row { list-style: none; padding: 0; margin: 4px 0 0; display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; text-align: center; }
+.cat-row li { display: flex; flex-direction: column; align-items: center; gap: 2px; font-size: .9rem; }
+.cat-row .cat-dot { width: 36px; height: 36px; border-radius: 50%; border: 3px dashed var(--line); }
+.cat-row li.on .cat-dot { border: 0; }
+.cat-row li.off { color: var(--muted); }
+.cat-row small { font-size: .75rem; color: var(--muted); }
+.obj-list { list-style: none; padding: 0; margin: 0; display: grid; gap: 10px; }
+.obj { border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--surface); }
+.obj.selected { border-color: var(--text); box-shadow: 0 0 0 1px var(--text); }
+.obj > summary {
+  display: grid; grid-template-columns: 28px 56px 1fr; gap: 10px; align-items: center;
+  padding: 10px; cursor: pointer; list-style: none;
+}
+.obj > summary::-webkit-details-marker { display: none; }
+.obj-num {
+  width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center;
+  background: var(--lvl); color: #fff; font-weight: 700; font-size: .85rem;
+}
+.obj-thumb { width: 56px; height: 56px; border-radius: 8px; }
+.obj-head { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; min-width: 0; }
+.obj-head b { font-size: 1rem; }
+.obj-level { display: inline-flex; align-items: center; gap: 5px; font-size: .85rem; }
+.obj-level .vis-dot { width: 10px; height: 10px; }
+.obj-swatches { display: inline-flex; gap: 3px; flex-basis: 100%; }
+.obj-swatches i { width: 18px; height: 18px; border-radius: 5px; border: 1px solid rgba(0, 0, 0, .12); }
+.obj-body { padding: 0 12px 12px; }
+.obj-body .findings { margin-top: 10px; }
 
 /* ─────────── Toast ─────────── */
 .toast {

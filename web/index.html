@@ -54,6 +54,24 @@
         <input id="fileAlbum" class="visually-hidden" type="file" accept="image/*">
       </div>
 
+      <div class="card room-entry">
+        <div class="card-head">
+          <h3>評估整個房間</h3>
+          <span class="tag">新功能</span>
+        </div>
+        <p class="muted small">拍下嬰兒房或遊戲區，系統會切出每件家具與玩具，分別分析顏色，再整理成房間報告。</p>
+        <div class="room-actions">
+          <label class="btn btn-secondary" for="roomCamera">拍房間</label>
+          <input id="roomCamera" class="visually-hidden" type="file" accept="image/*" capture="environment">
+          <label class="btn btn-secondary" for="roomAlbum">從相簿選擇</label>
+          <input id="roomAlbum" class="visually-hidden" type="file" accept="image/*">
+        </div>
+        <p class="room-samples small">用範例試試：
+          <button class="link" data-room-sample="samples/beige.jpg">米色房間</button>・
+          <button class="link" data-room-sample="samples/colorful.jpg">彩色房間</button>
+        </p>
+      </div>
+
       <div class="card">
         <h3>沒有照片？試試範例</h3>
         <div class="sample-grid">
@@ -137,21 +155,21 @@
         <ul id="colorList" class="color-list"></ul>
       </div>
 
-      <div class="card">
+      <div class="card babyview" id="objBaby">
         <div class="card-head">
           <h3>寶寶視角</h3>
           <span class="tag">示意</span>
         </div>
-        <div class="compare" id="compare">
-          <canvas id="cmpAdult"></canvas>
-          <canvas id="cmpBaby"></canvas>
+        <div class="compare">
+          <canvas class="cmp-adult"></canvas>
+          <canvas class="cmp-baby"></canvas>
           <div class="compare-handle" aria-hidden="true"></div>
-          <span class="compare-label left" id="cmpBabyLabel">寶寶</span>
+          <span class="compare-label left">寶寶</span>
           <span class="compare-label right">大人</span>
-          <input type="range" id="compareRange" min="0" max="100" value="50" aria-label="左右拖曳比較寶寶與大人看到的畫面">
+          <input type="range" min="0" max="100" value="50" aria-label="左右拖曳比較寶寶與大人看到的畫面">
         </div>
-        <div class="chips" id="babyAgeChips" role="radiogroup" aria-label="模擬月齡"></div>
-        <p class="muted small" id="babyCaption"></p>
+        <div class="chips" role="radiogroup" aria-label="模擬月齡"></div>
+        <p class="muted small baby-caption"></p>
       </div>
 
       <div class="card">
@@ -186,6 +204,85 @@
       <div class="bottom-bar">
         <button class="btn btn-secondary" data-go="home">回首頁</button>
         <button class="btn btn-primary" id="rescanBtn">再掃一件</button>
+      </div>
+    </section>
+    <!-- ───────────── 房間評估 ───────────── -->
+    <section class="screen" data-screen="room" hidden>
+      <h2 class="screen-title">房間評估</h2>
+      <p class="muted small" id="roomHint"></p>
+      <div class="photo-stage">
+        <canvas id="roomCanvas" aria-label="房間照片，點物品看細節，點空白處加入沒被找到的物品"></canvas>
+        <div id="roomStatus" class="stage-status" hidden></div>
+      </div>
+      <div class="room-tools">
+        <div id="roomMode" class="segmented" role="radiogroup" aria-label="照片標示方式">
+          <button role="radio" data-mode="level" aria-checked="true">標示明顯程度</button>
+          <button role="radio" data-mode="outline" aria-checked="false">只看輪廓</button>
+        </div>
+        <button class="link small" id="roomClearPoints" hidden>清除點選加入的物品</button>
+      </div>
+
+      <div class="card result-hero" id="roomSummary">
+        <span class="vis-age" id="roomAge"></span>
+        <strong class="vis-level" id="roomLevel"><i class="vis-dot" aria-hidden="true"></i><span></span></strong>
+        <div class="room-counts" id="roomCounts"></div>
+        <ul class="findings" id="roomFindings"></ul>
+      </div>
+
+      <div class="card">
+        <h3>房間色盤</h3>
+        <p class="muted small">所有物品的顏色依面積合計。</p>
+        <div class="palette-bar" id="roomPalette" role="img" aria-label="房間色盤"></div>
+        <ul class="palette-legend" id="roomPaletteLegend"></ul>
+      </div>
+
+      <div class="card" id="roomCatsCard">
+        <h3>寶寶能分類的五大色類</h3>
+        <ul class="cat-row" id="roomCats"></ul>
+        <p class="muted small">嬰兒約 4–6 個月起會把顏色歸為紅、黃、綠、藍、紫五類（Skelton et al., 2022）。</p>
+      </div>
+
+      <div class="card">
+        <h3>各月齡的明顯程度</h3>
+        <ol class="stage-strip" id="roomStrip"></ol>
+        <div class="legend" aria-hidden="true">
+          <span><i class="lvl-high"></i>明顯</span><span><i class="lvl-mid"></i>普通</span><span><i class="lvl-low"></i>不太明顯</span>
+        </div>
+      </div>
+
+      <div class="card">
+        <h3 id="roomObjTitle">物件</h3>
+        <ul class="obj-list" id="roomObjects"></ul>
+      </div>
+
+      <div class="card" id="roomSuggestCard">
+        <h3>建議補充的顏色</h3>
+        <p class="muted">房間裡缺少或很少的色類，可以用這些顏色的玩具或布品補上。</p>
+        <ul class="suggest-list" id="roomSuggest"></ul>
+      </div>
+
+      <div class="card babyview" id="roomBaby">
+        <div class="card-head">
+          <h3>寶寶眼中的房間</h3>
+          <span class="tag">示意</span>
+        </div>
+        <div class="compare">
+          <canvas class="cmp-adult"></canvas>
+          <canvas class="cmp-baby"></canvas>
+          <div class="compare-handle" aria-hidden="true"></div>
+          <span class="compare-label left">寶寶</span>
+          <span class="compare-label right">大人</span>
+          <input type="range" min="0" max="100" value="50" aria-label="左右拖曳比較寶寶與大人看到的房間">
+        </div>
+        <div class="chips" role="radiogroup" aria-label="模擬月齡"></div>
+        <p class="muted small baby-caption"></p>
+      </div>
+
+      <p class="disclaimer">物品由 AI 自動偵測與切割，可能有遺漏或切得不完整；顏色量測未做白平衡校正。本工具提供色彩參考，不是醫療或發展評估。</p>
+
+      <div class="bottom-bar">
+        <button class="btn btn-secondary" data-go="home">回首頁</button>
+        <button class="btn btn-primary" id="roomRescan">再拍一間</button>
       </div>
     </section>
   </main>

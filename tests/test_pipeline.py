@@ -1,0 +1,136 @@
+"""Unit tests for the colour / room pipeline (no GPU or model weights needed: models are stubbed).
+
+  docker compose -f docker/compose.yaml run --rm api python -m unittest discover -s tests -v
+"""
+import unittest
+from unittest import mock
+
+import numpy as np
+from skimage.color import rgb2lab
+
+from app.pipeline import room as room_mod
+from app.pipeline.analysis import analyze_region, babyview_params, dominant_colors
+from app.pipeline.color import (color_name, contrast_ratio, delta_e00, image_lab, infant_category,
+                                relative_luminance, to_linear)
+from app.pipeline.config import load_config, stage_for
+
+CONFIG = load_config()
+BEIGE = (226, 214, 196)
+RED = (214, 40, 57)
+
+
+def lab_of(rgb):
+    return rgb2lab(np.array(rgb, float).reshape(1, 1, 3) / 255).reshape(3)
+
+
+def scene(bg, fg, box=(40, 40, 120, 120), size=160):
+    img = np.empty((size, size, 3), np.uint8)
+    img[:] = bg
+    x1, y1, x2, y2 = box
+    img[y1:y2, x1:x2] = fg
+    mask = np.zeros((size, size), bool)
+    mask[y1:y2, x1:x2] = True
+    return img, mask
+
+
+def analyze(img, mask):
+    rgb01 = img.astype(np.float32) / 255
+    return analyze_region(image_lab(rgb01), to_linear(rgb01), mask, CONFIG)
+
+
+class ColorTests(unittest.TestCase):
+    def test_ciede2000_reference_pairs(self):
+        # Sharma, Wu & Dalal (2005) test data
+        pairs = [([50, 2.6772, -79.7751], [50, 0, -82.7485], 2.0425),
+                 ([50, 2.5, 0], [50, 0, -2.5], 4.3065),
+                 ([60.2574, -34.0099, 36.2677], [60.4626, -34.1751, 39.4387], 1.2644)]
+        for a, b, expected in pairs:
+            self.assertAlmostEqual(delta_e00(a, b), expected, places=3)
+
+    def test_color_names_match_label_set(self):
+        cases = {RED: "紅", (246, 204, 20): "黃", (27, 108, 168): "藍", (43, 168, 74): "綠",
+                 (122, 60, 170): "紫", (244, 160, 20): "橙", BEIGE: "米色", (120, 80, 50): "棕",
+                 (240, 200, 210): "粉紅", (250, 250, 250): "白", (30, 30, 30): "黑", (150, 150, 150): "灰"}
+        for rgb, name in cases.items():
+            self.assertEqual(color_name(lab_of(rgb)), name, rgb)
+
+    def test_infant_category_needs_chroma(self):
+        self.assertEqual(infant_category(lab_of(RED)), "紅")
+        self.assertIsNone(infant_category(lab_of(BEIGE)))
+
+    def test_wcag_contrast(self):
+        black = relative_luminance(to_linear(np.zeros(3)))
+        white = relative_luminance(to_linear(np.ones(3)))
+        self.assertAlmostEqual(contrast_ratio(white, black), 21.0, places=2)
+
+
+class AnalysisTests(unittest.TestCase):
+    def test_red_toy_on_beige_is_vivid_and_visible(self):
+        res = analyze(*scene(BEIGE, RED))
+        self.assertIn("vivid", res["conditions"])
+        self.assertNotIn("low_chroma", res["conditions"])
+        self.assertEqual(res["colors"][0]["name"], "紅")
+        self.assertEqual(res["visibility"]["4-6m"], "high")
+
+    def test_beige_toy_on_beige_is_low_chroma_and_blends_in(self):
+        res = analyze(*scene(BEIGE, (232, 222, 206)))
+        for cond in ("low_chroma", "close_low_chroma", "low_bg_contrast"):
+            self.assertIn(cond, res["conditions"])
+        self.assertEqual(res["visibility"]["2-3m"], "low")
+
+    def test_newborn_sees_less_than_older_child(self):
+        res = analyze(*scene(BEIGE, (27, 108, 168)))  # blue
+        order = ["low", "mid", "high"]
+        self.assertLessEqual(order.index(res["visibility"]["0-1m"]), order.index(res["visibility"]["4-5y"]))
+        self.assertIn("blue", res["conditions"])
+
+    def test_dominant_colors_two_halves(self):
+        labs = np.vstack([np.tile(lab_of(RED), (500, 1)), np.tile(lab_of((27, 108, 168)), (300, 1))])
+        cols = dominant_colors(labs)
+        self.assertEqual(len(cols), 2)
+        self.assertAlmostEqual(cols[0]["ratio"], 500 / 800, places=2)
+
+    def test_babyview_interpolation(self):
+        p = babyview_params(CONFIG["babyview"], 9)  # between 6 and 12 months
+        self.assertTrue(0.1 < p["acuity"] < 0.5)
+        self.assertEqual(stage_for(CONFIG, 9)["id"], "7-12m")
+
+
+class RoomTests(unittest.TestCase):
+    def test_overlaps_smaller_object_wins_and_hidden_objects_drop(self):
+        big = np.zeros((100, 100), bool); big[10:90, 10:90] = True
+        small = np.zeros((100, 100), bool); small[40:60, 40:60] = True
+        hidden = np.zeros((100, 100), bool); hidden[38:62, 38:62] = True  # mostly covered by `small`
+        cands = [{"mask": big, "label": "沙發"}, {"mask": small, "label": "球"}, {"mask": hidden, "label": "x"}]
+        label_map, kept = room_mod._resolve_overlaps(cands, (100, 100))
+        labels = [o["label"] for o in kept]
+        self.assertEqual(labels, ["沙發", "球"])  # hidden one is dropped (<35 % left)
+        self.assertEqual(label_map[50, 50], 2)
+        self.assertEqual(label_map[15, 15], 1)
+
+    def test_analyze_room_with_stubbed_models(self):
+        img = np.empty((200, 300, 3), np.uint8)
+        img[:] = BEIGE
+        img[50:150, 30:110] = RED            # red toy
+        img[60:140, 180:260] = (232, 222, 206)  # beige toy
+        m_red = np.zeros((200, 300), bool); m_red[50:150, 30:110] = True
+        m_beige = np.zeros((200, 300), bool); m_beige[60:140, 180:260] = True
+        dets = [{"box": [30, 50, 110, 150], "label": "玩具", "label_en": "toy", "score": 0.6}]
+        with mock.patch.object(room_mod.models, "detect", return_value=dets), \
+                mock.patch.object(room_mod.models, "segment_boxes", return_value=[m_red]), \
+                mock.patch.object(room_mod.models, "segment_points", return_value=[m_beige]):
+            res = room_mod.analyze_room(img, 4, [[0.73, 0.5]], CONFIG)
+        self.assertEqual(len(res["objects"]), 2)
+        by_src = {o["source"]: o for o in res["objects"]}
+        self.assertIn("vivid", by_src["detected"]["conditions"])
+        self.assertIn("low_chroma", by_src["tap"]["conditions"])
+        room = res["room"]
+        self.assertIn("紅", room["infant_categories"])
+        self.assertAlmostEqual(room["low_chroma_share_objects"], 6400 / 14400, places=3)  # beige 80×80 vs red 100×80
+        missing = {s["name"] for s in res["suggestions"]}
+        self.assertTrue({"黃", "綠", "藍", "紫"} <= missing and "紅" not in missing)
+        self.assertTrue(res["label_map"].startswith("data:image/png;base64,"))
+
+
+if __name__ == "__main__":
+    unittest.main()

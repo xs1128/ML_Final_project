@@ -6,3 +6,6 @@
 __pycache__/
 .ipynb_checkpoints/
 .env
+
+# client / proposal documents stay local (repo is public)
+*.pdf

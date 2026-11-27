@@ -93,6 +93,30 @@ export async function analyze(canvas, selection, age, config) {
   }
 }
 
+/**
+ * Room assessment (implemented on the server; needs GPU segmentation, so there is no demo fallback).
+ * POST /api/room  form: image(jpeg), age_months(int), points(JSON [[x,y],…] normalised taps)
+ *   → { width, height, label_map: "data:image/png;base64,…" (pixel value = object id, 0 = none),
+ *       objects: [{ id, label, source: "detected"|"tap", score, bbox, centroid,
+ *                   colors, features, conditions, visibility }],   // same shapes as /api/analyze
+ *       room: { n_objects, object_coverage, low_chroma_share_image, low_chroma_share_objects,
+ *               vivid_share_objects, infant_categories: {紅: share, …}, palette: [colour],
+ *               visibility: {stage: level}, level_counts: {low, mid, high} },
+ *       suggestions: [{ hex, name, category?, pattern? }] }
+ */
+export async function room(canvas, age, points) {
+  const form = new FormData();
+  form.append("image", await canvasToBlob(canvas), "room.jpg");
+  form.append("age_months", String(age));
+  form.append("points", JSON.stringify(points));
+  try {
+    return await (await post("/api/room", form)).json();
+  } catch (e) {
+    if (e instanceof NotImplemented) throw new Error("房間評估需要伺服器端的物件切割（GPU），目前連不到伺服器。");
+    throw e;
+  }
+}
+
 export async function babyView(canvas, age, config, outCanvas) {
   const form = new FormData();
   form.append("image", await canvasToBlob(canvas), "photo.jpg");

@@ -1,13 +1,23 @@
 """Beyond Beige Babies — API entry point.
 
-Only the health endpoint exists for now; the pipeline modules
-(detect / segment / color / features / classify / babyview) are planned in PLAN.md §3–4.
+Implemented: /api/health, /api/room (room assessment).
+Planned: /api/detect, /api/analyze, /api/babyview — contract in web/js/api.js.
 """
+import io
+import json
 
+import numpy as np
 import torch
-from fastapi import FastAPI
+from fastapi import FastAPI, File, Form, HTTPException, UploadFile
+from fastapi.concurrency import run_in_threadpool
+from PIL import Image, UnidentifiedImageError
 
-app = FastAPI(title="Beyond Beige Babies API", version="0.1.0")
+from .pipeline.config import load_config
+from .pipeline.room import analyze_room
+
+app = FastAPI(title="Beyond Beige Babies API", version="0.2.0")
+
+MAX_UPLOAD = 25 * 1024 * 1024
 
 
 @app.get("/api/health")
@@ -19,3 +29,33 @@ def health() -> dict:
         "cuda": cuda,
         "device": torch.cuda.get_device_name(0) if cuda else "cpu",
     }
+
+
+def _read_image(data: bytes) -> np.ndarray:
+    """Decode an upload to RGB uint8, applying the EXIF orientation by hand
+    (some phone exports carry malformed EXIF that PIL's exif_transpose rejects)."""
+    try:
+        im = Image.open(io.BytesIO(data))
+        rot = {3: Image.ROTATE_180, 6: Image.ROTATE_270, 8: Image.ROTATE_90}.get(im.getexif().get(0x0112, 1))
+        im = im.convert("RGB")
+    except (UnidentifiedImageError, OSError) as e:
+        raise HTTPException(400, "無法讀取這張照片") from e
+    return np.asarray(im.transpose(rot) if rot is not None else im)
+
+
+@app.post("/api/room")
+async def room(image: UploadFile = File(...), age_months: int = Form(6), points: str = Form("[]")) -> dict:
+    """Room assessment. `points` = JSON list of normalised [x, y] taps for objects the detector missed.
+    Photos are processed in memory and not stored."""
+    data = await image.read()
+    if len(data) > MAX_UPLOAD:
+        raise HTTPException(413, "照片太大")
+    try:
+        pts = [[float(x), float(y)] for x, y in json.loads(points)][:20]
+    except (ValueError, TypeError) as e:
+        raise HTTPException(400, "points 格式錯誤") from e
+    if not all(0 <= x <= 1 and 0 <= y <= 1 for x, y in pts):
+        raise HTTPException(400, "points 必須介於 0 與 1 之間")
+    rgb = _read_image(data)
+    age = max(0, min(60, age_months))
+    return await run_in_threadpool(analyze_room, rgb, age, pts, load_config())

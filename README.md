@@ -3,9 +3,9 @@
 家長用手機拍下玩具或家具，系統判斷它的顏色是否適合嬰幼兒的視覺發展，並模擬寶寶眼中的樣子。
 模型推論在伺服器端 GPU 執行，手機瀏覽器只負責拍照與顯示結果。
 
-> **目前進度**：開發環境與前端介面已完成。後端的 `/api/detect`、`/api/analyze`、`/api/babyview` 尚未實作，
-> 前端會自動切換成**示範模式**（右上角顯示「示範模式」），改由瀏覽器粗略估算結果，僅供介面展示，
-> 不是 [PLAN.md](PLAN.md) 中的正式方法。
+> **目前進度**：
+> - **房間評估**（`/api/room`）已在後端實作：YOLO-World 偵測物品、MobileSAM 切割，再逐件分析顏色。尚未做白平衡校正。
+> - **單一物件分析**的後端（`/api/detect`、`/api/analyze`、`/api/babyview`）尚未實作，前端會自動切換成**示範模式**（右上角顯示「示範模式」），改由瀏覽器粗略估算，僅供介面展示。
 
 ---
 
@@ -96,6 +96,13 @@ curl http://localhost:8080/api/health
    - **建議搭配的顏色**、**這個階段的視覺發展**（含生活舉例）、**色彩指標**（展開看數值與偵測到的條件）
 5. 點「再掃一件」繼續，或「回首頁」修改月齡。手機的返回鍵也可以回到上一步。
 
+**房間評估**（首頁「評估整個房間」，需要伺服器）：
+
+1. 拍下嬰兒房或遊戲區（或點「米色房間／彩色房間」範例）。
+2. 系統自動偵測並切出家具與玩具，照片上會依「對目前年齡的明顯程度」上色並編號（綠＝明顯、黃＝普通、灰＝不太明顯）；可切換成「只看輪廓」。
+3. **點照片上的物品**：展開該物品的顏色、提醒與數值；**點沒被框到的位置**：用點選方式把漏掉的物品切出來加入分析（可「清除點選加入的物品」）。
+4. 報告內容：整體明顯程度與各等級件數、房間層級的提醒（低彩度比例、寶寶色類是否足夠、與周圍顏色相近的物品）、房間色盤、五大寶寶色類、各月齡明顯程度、逐件物品清單、建議補充的顏色、寶寶眼中的房間。
+
 年齡分段、提醒規則（月齡 × 條件 → 文字與出處）、判斷門檻、發展里程與寶寶視角參數都在 [web/data/stages.json](web/data/stages.json)，內容整理自客戶的研究資料，幼教系可以直接修改，重新整理頁面即生效。研究資料尚未涵蓋的部分列在該檔的 `_gaps`。
 
 ### 3.3 在手機上
@@ -137,6 +144,7 @@ docker compose -f docker/compose.yaml cp web:/data/caddy/pki/authorities/local/r
 | 方法 | 路徑 | 狀態 | 說明 |
 |------|------|------|------|
 | GET | `/api/health` | ✅ 可用 | 服務與 GPU 狀態 |
+| POST | `/api/room` | ✅ 可用 | 房間照片 + 月齡（+ 點選座標）→ 每件物品的遮罩、顏色分析與房間總結 |
 | POST | `/api/detect` | 🚧 開發中 | 上傳照片，回傳候選物件框 |
 | POST | `/api/analyze` | 🚧 開發中 | 照片 + 月齡 + 物件 → 特徵、適合度、配色建議 |
 | POST | `/api/babyview` | 🚧 開發中 | 照片 + 月齡 → 寶寶視角模擬影像 |
@@ -144,6 +152,14 @@ docker compose -f docker/compose.yaml cp web:/data/caddy/pki/authorities/local/r
 尚未實作的端點回 404 時，前端自動改用示範模式；完整的請求／回應格式寫在 [web/js/api.js](web/js/api.js) 開頭，後端照此實作後前端不需修改。
 
 API 互動文件：<http://127.0.0.1:8000/docs>
+
+### 單元測試
+
+```bash
+docker compose -f docker/compose.yaml run --rm api python -m unittest discover -s tests -t . -v
+```
+
+測試以假資料取代偵測與分割模型，不需要 GPU 或模型權重。
 
 ### JupyterLab
 
@@ -204,6 +220,10 @@ final_project/
 │   ├── requirements.txt
 │   └── Caddyfile      HTTPS 與反向代理設定
 ├── app/               FastAPI 後端
+│   ├── main.py        API 路由（/api/health、/api/room）
+│   └── pipeline/      config.py（讀 stages.json）、color.py、analysis.py（單件分析）、
+│                      models.py（YOLO-World、MobileSAM）、room.py（房間評估）
+├── tests/             後端單元測試（不需 GPU）
 ├── web/               前端靜態網頁（不需 build）
 │   ├── index.html     四個畫面：首頁／選物件／分析中／結果
 │   ├── css/style.css  樣式（支援深色模式）
@@ -214,7 +234,7 @@ final_project/
 │   ├── data/stages.json  年齡分段、提醒規則、門檻、發展里程、寶寶視角參數（整理自研究資料）
 │   └── samples/       範例照片
 ├── configs/           月齡階段、規則門檻、寶寶視角參數（YAML）
-├── docs/              設計分析（app-design-analysis.md）
+├── docs/              設計分析（app-design-analysis.md）、技術說明（technologies.md）
 ├── experiments/       評估實驗程式（eda_labels.py：標註資料去重、重測信度、彩度門檻）
 └── data/              照片與標註（不進映像、不進版控）
 ```
