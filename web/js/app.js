@@ -153,9 +153,10 @@ function drawSelect() {
     if (b.label) {
       const tw = ctx.measureText(b.label).width + 8 * u;
       ctx.fillStyle = active ? "#FF6F45" : "rgba(0,0,0,.6)";
-      ctx.fillRect(b.x * W, b.y * H - 11 * u, tw, 11 * u);
+      const ty = Math.max(b.y * H, 11 * u);
+      ctx.fillRect(b.x * W, ty - 11 * u, tw, 11 * u);
       ctx.fillStyle = "#fff";
-      ctx.fillText(b.label, b.x * W + 4 * u, b.y * H - 3 * u);
+      ctx.fillText(b.label, b.x * W + 4 * u, ty - 3 * u);
     }
   }
 
