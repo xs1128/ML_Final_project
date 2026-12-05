@@ -145,15 +145,16 @@ class SingleObjectTests(unittest.TestCase):
                          {"type": "point", "x": 0.5, "y": 0.25, "w": 0.0, "h": 0.0})
         self.assertEqual(parse_selection('{"type": "box", "x": 0.5, "y": 0.5, "w": 0.75, "h": 0.25}')["w"], 0.5)
         for bad in ("", "[]", '{"type": "circle", "x": 0, "y": 0}', '{"type": "point", "x": 2, "y": 0}',
-                    '{"type": "box", "x": 0, "y": 0}', '{"type": "box", "x": 0, "y": 0, "w": 0, "h": 1}'):
+                    '{"type": "box", "x": 0, "y": 0}', '{"type": "box", "x": 0, "y": 0, "w": 0, "h": 1}',
+                    '{"type": "box", "x": 1, "y": 0, "w": 0.5, "h": 0.5}'):
             with self.assertRaises(SelectionError, msg=bad):
                 parse_selection(bad)
 
     def test_analyze_box_matches_contract(self):
         img, mask = scene(BEIGE, RED)
         with self.stubs(masks=[mask]):
-            res = single.analyze_object(img, 6, parse_selection('{"type": "box", "x": 0.25, "y": 0.25, "w": 0.5, "h": 0.5}'),
-                                        CONFIG)
+            sel = parse_selection('{"type": "box", "x": 0.25, "y": 0.25, "w": 0.5, "h": 0.5}')
+            res = single.analyze_object(img, 6, sel, CONFIG)
             single.models.segment_boxes.assert_called_once_with(mock.ANY, [[40, 40, 120, 120]])
         self.assertEqual(set(res), {"colors", "features", "conditions", "visibility", "suggestions", "mask"})
         self.assertEqual(set(res["visibility"]), {s["id"] for s in CONFIG["stages"]})

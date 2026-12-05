@@ -27,9 +27,10 @@ def parse_selection(text: str) -> dict:
         raise SelectionError("selection 格式錯誤") from e
     if kind not in ("point", "box"):
         raise SelectionError("selection 格式錯誤")
+    w, h = min(w, 1 - x), min(h, 1 - y)
     if not (0 <= x <= 1 and 0 <= y <= 1 and (kind == "point" or (w > 0 and h > 0))):
         raise SelectionError("selection 必須介於 0 與 1 之間")
-    return {"type": kind, "x": x, "y": y, "w": min(w, 1 - x), "h": min(h, 1 - y)}
+    return {"type": kind, "x": x, "y": y, "w": w, "h": h}
 
 
 def detect_objects(rgb: np.ndarray) -> dict:
