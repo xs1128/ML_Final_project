@@ -73,12 +73,15 @@ async def analyze(image: UploadFile = File(...), age_months: int = Form(6), sele
 async def room(image: UploadFile = File(...), age_months: int = Form(6), points: str = Form("[]")) -> dict:
     """Room assessment. `points` = JSON list of normalised [x, y] taps for objects the detector missed.
     Photos are processed in memory and not stored."""
+    data = await image.read()
+    if len(data) > MAX_UPLOAD:
+        raise HTTPException(413, "照片太大")
     try:
         pts = [[float(x), float(y)] for x, y in json.loads(points)][:20]
     except (ValueError, TypeError) as e:
         raise HTTPException(400, "points 格式錯誤") from e
     if not all(0 <= x <= 1 and 0 <= y <= 1 for x, y in pts):
         raise HTTPException(400, "points 必須介於 0 與 1 之間")
-    rgb = await _read_upload(image)
+    rgb = _read_image(data)
     age = max(0, min(60, age_months))
     return await run_in_threadpool(analyze_room, rgb, age, pts, load_config())
