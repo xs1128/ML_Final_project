@@ -93,4 +93,8 @@ def analyze_object(rgb: np.ndarray, age: int, selection: dict, config: dict) -> 
     mask = masks[0]
     rgb01 = rgb.astype(np.float32) / 255.0
     res = analyze_region(image_lab(rgb01), to_linear(rgb01), mask, config)
-    return {**res, "suggestions": suggestions(res["colors"], age), "mask": {"type": "png", "data": _mask_png(mask)}}
+    ys, xs = np.nonzero(mask)
+    bbox = {"x": round(xs.min() / W, 4), "y": round(ys.min() / H, 4),
+            "w": round((xs.max() - xs.min() + 1) / W, 4), "h": round((ys.max() - ys.min() + 1) / H, 4)}
+    return {**res, "suggestions": suggestions(res["colors"], age),
+            "mask": {"type": "png", "data": _mask_png(mask), **bbox}}

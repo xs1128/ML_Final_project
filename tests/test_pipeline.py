@@ -160,6 +160,7 @@ class SingleObjectTests(unittest.TestCase):
         self.assertEqual(set(res["visibility"]), {s["id"] for s in CONFIG["stages"]})
         self.assertIn("vivid", res["conditions"])
         self.assertTrue(res["mask"]["data"].startswith("data:image/png;base64,"))
+        self.assertEqual({k: res["mask"][k] for k in "xywh"}, {"x": 0.25, "y": 0.25, "w": 0.5, "h": 0.5})
         self.assertNotIn("紅", {s["name"] for s in res["suggestions"]})
 
     def test_analyze_point_without_mask_fails(self):
