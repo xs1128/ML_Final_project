@@ -147,7 +147,10 @@ details.card[open] > summary { margin-bottom: 8px; }
 input[type="range"] { width: 100%; accent-color: var(--primary); height: 28px; }
 .range-labels { display: flex; justify-content: space-between; font-size: .78rem; color: var(--muted); margin-top: -2px; }
 .stage-summary { margin: 10px 0 0; padding: 10px 12px; background: var(--surface-2); border-radius: var(--radius-sm); font-size: .92rem; }
-.actions { display: grid; gap: 10px; margin: 18px 0; }
+/* the two analysis modes share one card layout so buttons and samples match in size */
+.mode-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 12px; }
+.mode-actions .btn { padding: 10px 12px; }
+.sample-label { margin: 14px 0 8px; }
 .sample-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 .sample {
   border: 1px solid var(--line); background: var(--surface-2); border-radius: var(--radius-sm);
@@ -317,8 +320,6 @@ input[type="range"] { width: 100%; accent-color: var(--primary); height: 28px; }
   background: none; border: 0; padding: 4px 2px; color: var(--c-blue); text-decoration: underline;
   cursor: pointer; font: inherit;
 }
-.room-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 10px; }
-.room-samples { margin: 10px 0 0; color: var(--muted); }
 .room-tools { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
 .room-tools .segmented button { min-width: 0; padding: 0 14px; }
 .room-counts { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
@@ -386,5 +387,4 @@ input[type="range"] { width: 100%; accent-color: var(--primary); height: 28px; }
 /* ─────────── Larger screens ─────────── */
 @media (min-width: 720px) {
   h1 { font-size: 2rem; }
-  .actions { grid-template-columns: 2fr 1fr; }
 }
