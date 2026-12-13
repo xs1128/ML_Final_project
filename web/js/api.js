@@ -117,6 +117,39 @@ export async function room(canvas, age, points) {
   }
 }
 
+/** VLM advice service status: { mode: "local"|"agy", model, ready, loading, error, external } or null. */
+export async function adviceHealth() {
+  try {
+    const r = await fetch("/api/advice/health", { cache: "no-store" });
+    return r.ok ? await r.json() : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * POST /api/advice  form: image(jpeg), context(JSON summary of the room analysis)
+ *   → { mode, model, summary, suggestions: [{title, detail, objects: [id]}],
+ *       activities: [{title, detail}], format_ok, elapsed_s }
+ */
+export async function advice(canvas, context) {
+  const form = new FormData();
+  form.append("image", await canvasToBlob(canvas), "room.jpg");
+  form.append("context", JSON.stringify(context));
+  let r;
+  try {
+    r = await fetch("/api/advice", { method: "POST", body: form });
+  } catch {
+    throw new Error("連不到 AI 建議服務。");
+  }
+  if (!r.ok) {
+    let msg = `${r.status}`;
+    try { msg = (await r.json()).detail || msg; } catch {}
+    throw new Error(`AI 建議失敗：${msg}`);
+  }
+  return r.json();
+}
+
 export async function babyView(canvas, age, config, outCanvas) {
   const form = new FormData();
   form.append("image", await canvasToBlob(canvas), "photo.jpg");

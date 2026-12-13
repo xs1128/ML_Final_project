@@ -261,6 +261,25 @@
         <ul class="suggest-list" id="roomSuggest"></ul>
       </div>
 
+      <div class="card advice" id="roomAdviceCard" hidden>
+        <div class="card-head">
+          <h3>AI 佈置建議</h3>
+          <span class="tag" id="adviceMode"></span>
+        </div>
+        <p class="muted small" id="adviceNotice"></p>
+        <button class="btn btn-primary advice-btn" id="adviceBtn">產生建議</button>
+        <p class="advice-status" id="adviceStatus" role="status" aria-live="polite" hidden></p>
+        <div id="adviceResult" hidden>
+          <p class="advice-summary" id="adviceSummary"></p>
+          <ol class="advice-list" id="adviceSuggestions"></ol>
+          <div id="adviceActivitiesWrap">
+            <h4>親子遊戲</h4>
+            <ul class="advice-list" id="adviceActivities"></ul>
+          </div>
+          <p class="muted small" id="adviceMeta"></p>
+        </div>
+      </div>
+
       <div class="card babyview" id="roomBaby">
         <div class="card-head">
           <h3>寶寶眼中的房間</h3>

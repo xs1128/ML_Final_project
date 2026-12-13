@@ -33,6 +33,7 @@ function show(screen, push = true) {
   if (screen === "result" && !state.result) screen = "select";
   if (screen === "room" && !state.roomResult) screen = "home";
   $$(".screen").forEach((s) => (s.hidden = s.dataset.screen !== screen));
+  updateBadge();
   window.scrollTo(0, 0);
   if (push && history.state?.screen !== screen) history.pushState({ screen }, "");
 }
@@ -347,9 +348,15 @@ function renderFeatures(r) {
 
 /* ───────────────────────── mode badge ───────────────────────── */
 
+/** The demo badge only concerns the single-object flow; room assessment is always a real analysis. */
+function updateBadge() {
+  const screen = $$(".screen").find((s) => !s.hidden)?.dataset.screen;
+  $("#modeBadge").hidden = !(state.mock && ["home", "select", "result"].includes(screen));
+}
+
 function setMock(mock) {
   state.mock = mock;
-  $("#modeBadge").hidden = !mock;
+  updateBadge();
 }
 
 /* ───────────────────────── init ───────────────────────── */

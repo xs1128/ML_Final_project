@@ -52,6 +52,68 @@ services:
       - caddy_config:/config
     restart: unless-stopped
 
+  # 外網存取（選用）：Cloudflare 快速通道，不需帳號、不用開 port，會得到一個隨機的
+  # https://xxxx.trycloudflare.com 網址（正式憑證，手機相機可用）。網址每次重啟都會變，僅適合展示與試用。
+  #   啟動：docker compose -f docker/compose.yaml --profile tunnel up -d tunnel
+  #   網址：docker compose -f docker/compose.yaml logs tunnel | grep -o 'https://[a-z0-9-]*\.trycloudflare\.com'
+  tunnel:
+    image: cloudflare/cloudflared:2026.11.2
+    profiles: [tunnel]
+    depends_on:
+      - web
+    command: tunnel --no-autoupdate --url http://web:8080
+    restart: unless-stopped
+
+  # AI 佈置建議：看房間照片 + 量測結果，給家長建議（前端路徑 /api/advice）
+  vlm:
+    image: beige-babies-vlm:dev
+    build:
+      context: ..
+      dockerfile: docker/vlm.Dockerfile
+      args:
+        UID: ${UID:-1000}
+        GID: ${GID:-1000}
+        INSTALL_AGY: ${INSTALL_AGY:-true}     # 是否在映像中安裝 Antigravity CLI
+    environment:
+      # ── 模式 ─────────────────────────────────────────────────────────────
+      # local：在這個容器的 GPU 上跑視覺語言模型，照片不會離開伺服器
+      # agy  ：呼叫 Antigravity CLI（agy -p），照片會傳到 Google Gemini；
+      #        設定 GEMINI_API_KEY，或不設金鑰、改用 Google 帳號登入一次：
+      #        docker compose -f docker/compose.yaml exec -it vlm agy login --no-browser
+      VLM_MODE: ${VLM_MODE:-local}
+      # ── local 模式 ───────────────────────────────────────────────────────
+      VLM_LOCAL_MODEL: ${VLM_LOCAL_MODEL:-Qwen/Qwen2.5-VL-3B-Instruct}   # 任一 Hugging Face image-text-to-text 模型
+      VLM_LOAD_IN_4BIT: ${VLM_LOAD_IN_4BIT:-true}   # 4-bit 量化，約 3 GB VRAM；false 約 8 GB
+      VLM_DEVICE: ${VLM_DEVICE:-cuda}               # cuda 或 cpu（cpu 很慢）
+      VLM_MAX_NEW_TOKENS: ${VLM_MAX_NEW_TOKENS:-700}
+      VLM_MAX_PIXELS: ${VLM_MAX_PIXELS:-409600}     # 照片送進模型前的最大像素數（640×640）
+      VLM_PRELOAD: ${VLM_PRELOAD:-true}             # 啟動時就載入模型
+      # ── agy 模式 ─────────────────────────────────────────────────────────
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}           # 放在 docker/.env，不要寫進版控；有設定就優先於帳號登入
+      AGY_MODEL: ${AGY_MODEL:-}                     # 空白＝agy 預設模型；可用 `agy models` 查詢
+      AGY_TIMEOUT: ${AGY_TIMEOUT:-120}              # 秒
+    volumes:
+      - ../vlm:/workspace/vlm:ro
+      - cache:/home/app/.cache                      # Hugging Face 模型快取
+      - agy_auth:/home/app/.gemini                  # agy 的 Google 帳號登入，重建容器後仍保留
+    shm_size: 2gb
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: all
+              capabilities: [gpu]
+    ports:
+      - "127.0.0.1:8001:8001"
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://localhost:8001/api/advice/health"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+    restart: unless-stopped
+
   lab:
     <<: *app
     profiles: [dev]
@@ -64,5 +126,6 @@ services:
 
 volumes:
   cache:
+  agy_auth:
   caddy_data:
   caddy_config:

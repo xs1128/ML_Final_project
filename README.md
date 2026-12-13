@@ -73,6 +73,42 @@ curl http://localhost:8080/api/health
 
 `cuda` 為 `false` 代表容器沒有拿到 GPU，請見 [§6 疑難排解](#6-疑難排解)。
 
+AI 佈置建議服務（`vlm`）第一次啟動會下載模型，載入完成前 `ready` 為 `false`：
+
+```bash
+curl http://localhost:8080/api/advice/health
+```
+
+### 2.4 部署到另一台機器
+
+目標機器需要 Docker、Compose v2 與 NVIDIA Container Toolkit。
+
+1. 把專案複製過去（不要帶原始照片與 PDF），例如：
+
+   ```bash
+   rsync -az --exclude=/data/ --exclude=/data_backup/ --exclude='*.pdf' --exclude=.git/ ./ <主機>:beige-babies/
+   ```
+
+2. 在目標機器建立 `docker/.env`（此檔不進版控）：
+
+   ```bash
+   cd ~/beige-babies
+   printf "LAN_IP=<這台機器的區網 IP>\nUID=%s\nGID=%s\nVLM_MODE=local\n" "$(id -u)" "$(id -g)" > docker/.env
+   ```
+
+   使用 agy 模式時改成 `VLM_MODE=agy`，並設定 `GEMINI_API_KEY=...` 或在啟動後用 Google 帳號登入（見〈AI 佈置建議〉）。
+
+3. 建置並啟動：
+
+   ```bash
+   docker compose -f docker/compose.yaml build
+   docker compose -f docker/compose.yaml up -d
+   ```
+
+4. 用手機或電腦開啟 `https://<LAN_IP>:8443`。
+
+**GPU 記憶體**：房間評估約需 1.5 GB，AI 建議（4-bit 本地模型）約 3.3 GB。若機器上還有其他程式在用 GPU，可改用 `VLM_MODE=agy` 或 `VLM_DEVICE=cpu`。
+
 ---
 
 ## 3. 使用方式
@@ -130,6 +166,23 @@ docker compose -f docker/compose.yaml cp web:/data/caddy/pki/authorities/local/r
 - **iPhone**：把檔案傳到手機 → 設定 → 一般 → VPN 與裝置管理 → 安裝描述檔 → 再到 一般 → 關於本機 → 憑證信任設定 → 開啟。
 - **Android**：設定 → 安全性 → 加密與憑證 → 安裝憑證 → CA 憑證。
 
+### 3.5 讓外網的使用者連線（Cloudflare 快速通道，可選）
+
+不在同一個 Wi-Fi 的人也要使用時，啟動 `tunnel` 服務。它由伺服器主動連到 Cloudflare，不需要帳號、不用開 port，也不需要 sudo：
+
+```bash
+docker compose -f docker/compose.yaml --profile tunnel up -d tunnel
+docker compose -f docker/compose.yaml logs tunnel | grep -o 'https://[a-z0-9-]*\.trycloudflare\.com'
+```
+
+把印出的 `https://xxxx.trycloudflare.com` 給使用者即可：憑證是正式的，不會出現警告，手機相機也能直接用。停止時執行 `docker compose -f docker/compose.yaml --profile tunnel stop tunnel`。
+
+注意：
+
+- **網址每次重啟都會變**，Cloudflare 也不保證快速通道的穩定性，只適合展示與短期試用；要固定網址需改用有帳號的 Cloudflare Tunnel 或 Tailscale Funnel。
+- **拿到網址的任何人都能使用**，包括 AI 建議（`agy` 模式會用到登入帳號的額度）。不用時請停止通道，或另外加上登入保護。
+- 照片會經過 Cloudflare 轉送（HTTPS 加密）；Cloudflare 對單一請求有約 100 秒的逾時，AI 建議若用 CPU 跑本地模型會超時，請搭配 GPU 或 `agy` 模式。
+
 ---
 
 ## 4. 服務一覽
@@ -138,7 +191,48 @@ docker compose -f docker/compose.yaml cp web:/data/caddy/pki/authorities/local/r
 |------|------|------|-------------|
 | `web` | Caddy：前端網頁、HTTPS、把 `/api` 轉給後端 | `http://localhost:8080`（僅本機）、`https://<LAN_IP>:8443` | 是 |
 | `api` | FastAPI + PyTorch（GPU），修改 `app/` 後自動重新載入 | `http://127.0.0.1:8000`（僅本機） | 是 |
+| `vlm` | AI 佈置建議：視覺語言模型（本地）或 Antigravity CLI，見下方說明 | `http://127.0.0.1:8001`（僅本機） | 是 |
 | `lab` | JupyterLab，做資料分析與評估實驗 | `http://127.0.0.1:8888` | 否（`dev` profile） |
+| `tunnel` | Cloudflare 快速通道，讓外網連線，見 [§3.5](#35-讓外網的使用者連線cloudflare-快速通道可選) | `https://xxxx.trycloudflare.com`（隨機） | 否（`tunnel` profile） |
+
+### AI 佈置建議（`vlm` 服務）
+
+房間評估報告下方的「AI 佈置建議」會把**房間照片**和**已量測好的分析結果**（各物品的顏色、彩度、明顯程度、研究資料提醒）交給視覺語言模型，產生 3 條佈置建議與親子遊戲。顏色是否鮮豔一律以量測結果為準，模型只負責看懂房間配置並給出具體做法。
+
+在 [docker/compose.yaml](docker/compose.yaml) 的 `vlm.environment` 設定（也可以用環境變數或 `docker/.env` 覆寫）：
+
+| 參數 | 預設 | 說明 |
+|------|------|------|
+| `VLM_MODE` | `local` | `local`：在容器的 GPU 上跑模型，照片不離開伺服器；`agy`：呼叫 Antigravity CLI（`agy -p`），照片會傳到 Google Gemini |
+| `VLM_LOCAL_MODEL` | `Qwen/Qwen2.5-VL-3B-Instruct` | 任一 Hugging Face image-text-to-text 模型；第一次啟動會下載（約 7.5 GB） |
+| `VLM_LOAD_IN_4BIT` | `true` | 4-bit 量化，約 3 GB VRAM；`false` 約 8 GB |
+| `VLM_DEVICE` | `cuda` | `cpu` 可在沒有 GPU 時使用，但很慢 |
+| `VLM_MAX_NEW_TOKENS`／`VLM_MAX_PIXELS`／`VLM_PRELOAD` | `700`／`409600`／`true` | 回答長度上限、送進模型的照片大小、啟動時預先載入 |
+| `GEMINI_API_KEY` | 空 | `agy` 模式用金鑰登入時設定，**寫在 `docker/.env`，不要寫進版控**；有設定時優先於 Google 帳號登入 |
+| `AGY_MODEL`／`AGY_TIMEOUT` | 空／`120` | 指定 agy 使用的模型（空白＝預設）與逾時秒數 |
+
+切換成 agy 模式，有兩種登入方式擇一：
+
+**A. Google 帳號登入**（不需要金鑰）：
+
+```bash
+echo "VLM_MODE=agy" >> docker/.env
+docker compose -f docker/compose.yaml up -d vlm
+docker compose -f docker/compose.yaml exec -it vlm agy login --no-browser
+```
+
+終端機會印出一個 Google 登入網址：在任何一台電腦的瀏覽器打開、登入並同意後，把頁面上的授權碼貼回終端機。登入資料存在 `agy_auth` volume，重建容器後仍保留，不需要重新啟動服務。用 `docker compose -f docker/compose.yaml exec vlm agy login --status` 確認登入狀態，`agy usage` 查看帳號的使用額度。所有家長的建議都會用這個帳號的額度，建議使用專案專用的 Google 帳號；要登出時執行 `agy logout`。
+
+**B. API 金鑰**：
+
+```bash
+echo "GEMINI_API_KEY=你的金鑰" >> docker/.env
+VLM_MODE=agy docker compose -f docker/compose.yaml up -d vlm
+```
+
+agy 在容器內被限制為唯讀：每次請求有獨立的工作資料夾，裡面只有這張照片；agy 只能讀取這個資料夾，讀不到其他請求的照片或登入憑證，也不能執行指令、寫檔或開啟網址（deny 規則）。目前版本的 agy 無法關閉內建的網路搜尋，但搜尋內容只會來自提示詞（量測結果與月齡）。建置時以 `INSTALL_AGY=false` 可略過安裝 agy。登入或設定金鑰後可先用 `docker compose -f docker/compose.yaml exec vlm python -m vlm._agy_smoke` 確認 agy 能正常回應。
+
+**速度參考**（Qwen2.5-VL-3B，一次建議）：GPU（4-bit）約 13–15 秒；CPU（32 核）約 5 分鐘。
 
 ### API
 
@@ -149,6 +243,8 @@ docker compose -f docker/compose.yaml cp web:/data/caddy/pki/authorities/local/r
 | POST | `/api/detect` | ✅ 可用 | 上傳照片，回傳候選物件框 |
 | POST | `/api/analyze` | ✅ 可用 | 照片 + 月齡 + 點選或框選 → 物件遮罩、色彩特徵、明顯程度、配色建議 |
 | POST | `/api/babyview` | 🚧 開發中 | 照片 + 月齡 → 寶寶視角模擬影像 |
+| GET | `/api/advice/health` | ✅ 可用 | AI 建議服務的模式、模型與是否就緒（`vlm` 服務） |
+| POST | `/api/advice` | ✅ 可用 | 房間照片 + 分析結果摘要 → 佈置建議與親子遊戲（`vlm` 服務） |
 
 尚未實作的端點回 404 時，前端自動改用示範模式；完整的請求／回應格式寫在 [web/js/api.js](web/js/api.js) 開頭，後端照此實作後前端不需修改。
 
@@ -189,7 +285,7 @@ JUPYTER_TOKEN=自訂密碼 docker compose -f docker/compose.yaml --profile dev u
 | 停止所有服務 | `docker compose -f docker/compose.yaml --profile dev down` |
 | 停止並清除模型快取與憑證 | `docker compose -f docker/compose.yaml --profile dev down -v` |
 
-- `app/` 修改後 API 會自動重新載入；`web/` 修改後重新整理瀏覽器即可。
+- `app/` 修改後 API 會自動重新載入；`web/`（包含 `web/data/stages.json`）修改後重新整理瀏覽器即可，後端也會自動讀取新的 `stages.json`。
 - 模型權重（YOLO-World、MobileSAM 等）存在 Docker volume `cache` 中，第一次使用時自動下載，之後不會重複下載；`down -v` 會刪掉它們。
 
 ---
@@ -236,7 +332,7 @@ final_project/
 │   ├── js/color.js    sRGB ⇄ CIELAB、色名
 │   ├── data/stages.json  年齡分段、提醒規則、門檻、發展里程、寶寶視角參數（整理自研究資料）
 │   └── samples/       範例照片
-├── docs/              設計分析（app-design-analysis.md）、技術說明（technologies.md）
+├── docs/              目前進度（progress.md）、設計分析（app-design-analysis.md）、技術說明（technologies.md）
 ├── experiments/       評估實驗程式（eda_labels.py：標註資料去重、重測信度、彩度門檻；eval_colorname.py：色名分類 rule vs LR vs kNN）
 └── data/              照片與標註（不進映像、不進版控）
 ```
