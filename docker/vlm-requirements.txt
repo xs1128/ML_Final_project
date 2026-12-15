@@ -1,0 +1,9 @@
+# torch / torchvision come from the base image (pytorch/pytorch:2.5.1-cuda12.4-cudnn9-runtime)
+transformers==4.51.3
+accelerate==1.6.0
+bitsandbytes==0.45.5
+fastapi==0.115.6
+uvicorn[standard]==0.32.1
+python-multipart==0.0.19
+pillow==11.0.0
+numpy<2.2

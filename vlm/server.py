@@ -1,0 +1,85 @@
+"""VLM advice API (served behind Caddy at /api/advice).
+
+  GET  /api/advice/health  → { mode, model, ready, loading, error, external, auth }
+  POST /api/advice         form: image (jpeg), context (JSON built by web/js/room.js from the room analysis)
+                           → { mode, model, summary, suggestions[], activities[], format_ok, elapsed_s }
+
+Photos are processed in memory and never stored. In `agy` mode the photo and context are sent to
+Google (Gemini) — the UI tells the user before they press the button.
+"""
+import io
+import json
+import os
+import threading
+import time
+
+from fastapi import FastAPI, File, Form, HTTPException, UploadFile
+from fastapi.concurrency import run_in_threadpool
+from PIL import Image, UnidentifiedImageError
+
+from .backends import AdviceError, make_backend
+from .prompt import SYSTEM, build_user_prompt, filter_for_age, parse_response, sanitize_context
+
+MAX_UPLOAD = 20 * 1024 * 1024
+MAX_SIDE = 1280
+
+app = FastAPI(title="Beyond Beige Babies — VLM advice", version="0.1.0")
+backend = make_backend()
+
+
+@app.on_event("startup")
+def _preload() -> None:
+    if os.environ.get("VLM_PRELOAD", "true").lower() in ("1", "true", "yes"):
+        threading.Thread(target=lambda: _safe_load(), daemon=True).start()
+
+
+def _safe_load() -> None:
+    try:
+        backend.load()
+    except Exception:  # noqa: BLE001 — reported by /health
+        pass
+
+
+@app.get("/api/advice/health")
+def health() -> dict:
+    return {
+        "mode": backend.mode,
+        "model": backend.model_name,
+        "ready": backend.ready,
+        "loading": backend.loading,
+        "error": backend.error,
+        "external": backend.mode == "agy",  # photo leaves the server
+        "auth": getattr(backend, "auth", None),  # agy: api_key | google_account
+    }
+
+
+def _read_image(data: bytes) -> Image.Image:
+    try:
+        im = Image.open(io.BytesIO(data))
+        rot = {3: Image.ROTATE_180, 6: Image.ROTATE_270, 8: Image.ROTATE_90}.get(im.getexif().get(0x0112, 1))
+        im = im.convert("RGB")
+    except (UnidentifiedImageError, OSError) as e:
+        raise HTTPException(400, "無法讀取這張照片") from e
+    if rot is not None:
+        im = im.transpose(rot)
+    im.thumbnail((MAX_SIDE, MAX_SIDE))
+    return im
+
+
+@app.post("/api/advice")
+async def advice(image: UploadFile = File(...), context: str = Form(...)) -> dict:
+    data = await image.read()
+    if len(data) > MAX_UPLOAD:
+        raise HTTPException(413, "照片太大")
+    try:
+        ctx = sanitize_context(json.loads(context))
+    except (ValueError, TypeError) as e:
+        raise HTTPException(400, "context 格式錯誤") from e
+    img = _read_image(data)
+    started = time.time()
+    try:
+        raw = await run_in_threadpool(backend.generate, img, SYSTEM, build_user_prompt(ctx))
+    except AdviceError as e:
+        raise HTTPException(e.status, str(e)) from e
+    return {"mode": backend.mode, "model": backend.model_name, **filter_for_age(parse_response(raw), ctx),
+            "elapsed_s": round(time.time() - started, 1)}

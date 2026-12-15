@@ -98,23 +98,38 @@ export function initRoom({ state, show, getConfig, setMock }) {
     const stage = stageFor(getConfig(), state.age);
     const tint = { 0: null };
     for (const o of res.objects) tint[o.id] = hexToRgb(LEVEL_COLORS[o.visibility[stage.id]]);
-    const sel = room.selected, tintOn = room.mode === "level";
+    // Objects keep their true colours (this is a colour app); the visibility level is shown as a
+    // coloured outline, and the background is dimmed so the objects stand out.
+    const sel = room.selected, levelMode = room.mode === "level";
+    const R = Math.max(2, Math.round(Math.max(W, H) / 400)); // outline thickness
+    const WHITE = [255, 255, 255];
+    const neighbour = (x, y, id) => {
+      for (let k = 1; k <= R; k++) {
+        for (const [dx, dy] of [[k, 0], [-k, 0], [0, k], [0, -k]]) {
+          const nx = x + dx, ny = y + dy;
+          if (nx < 0 || ny < 0 || nx >= W || ny >= H) continue;
+          const n = L[ny * W + nx];
+          if (n !== id) return n;
+        }
+      }
+      return -1;
+    };
 
     for (let y = 0; y < H; y++) {
       for (let x = 0; x < W; x++) {
         const i = y * W + x, id = L[i], p = i * 4;
-        const edge = (x + 1 < W && L[i + 1] !== id) || (y + 1 < H && L[i + W] !== id);
-        if (edge && (id || L[i + 1] || L[i + W])) {
-          d[p] = d[p + 1] = d[p + 2] = 255;
-          continue;
+        if (id) {
+          const n = neighbour(x, y, id);
+          if (n !== -1) { // object boundary
+            const c = levelMode ? tint[id] : WHITE;
+            d[p] = c[0]; d[p + 1] = c[1]; d[p + 2] = c[2];
+            continue;
+          }
         }
-        if (sel && id !== sel) {
-          d[p] *= 0.4; d[p + 1] *= 0.4; d[p + 2] *= 0.4;
-        } else if (tintOn && id) {
-          const t = tint[id];
-          d[p] = d[p] * 0.55 + t[0] * 0.45;
-          d[p + 1] = d[p + 1] * 0.55 + t[1] * 0.45;
-          d[p + 2] = d[p + 2] * 0.55 + t[2] * 0.45;
+        const dim = sel ? id !== sel : levelMode && !id;
+        if (dim) {
+          const k = sel ? 0.35 : 0.55;
+          d[p] *= k; d[p + 1] *= k; d[p + 2] *= k;
         }
       }
     }
@@ -331,9 +346,124 @@ export function initRoom({ state, show, getConfig, setMock }) {
     $("#roomSuggestCard").hidden = !res.suggestions.length;
     drawOverlay();
     baby.render(room.work, state.age);
+    resetAdvice();
+  }
+
+  /* ───────── AI advice (VLM container) ───────── */
+
+  let adviceInfo = null; // /api/advice/health result, or null when the service is not running
+
+  async function refreshAdviceInfo() {
+    adviceInfo = await api.adviceHealth();
+    const card = $("#roomAdviceCard");
+    card.hidden = !adviceInfo;
+    if (!adviceInfo) return;
+    $("#adviceMode").textContent = adviceInfo.mode === "agy" ? "Gemini" : "本地模型";
+    $("#adviceNotice").textContent = adviceInfo.external
+      ? "按下後，這張照片和分析結果會傳送到 Google Gemini 產生建議。AI 建議僅供參考，可能有錯誤。"
+      : "由伺服器上的視覺語言模型產生，照片不會傳到外部。AI 建議僅供參考，可能有錯誤。";
+    if (adviceInfo.error && !adviceInfo.loading) {
+      setAdviceStatus(`AI 建議目前無法使用：${adviceInfo.error}`);
+      $("#adviceBtn").disabled = true;
+    } else if (!adviceInfo.ready) {
+      setAdviceStatus("模型載入中，第一次可能需要幾分鐘…");
+    }
+  }
+
+  function setAdviceStatus(text) {
+    const s = $("#adviceStatus");
+    s.textContent = text || "";
+    s.hidden = !text;
+  }
+
+  /** Compact, measured facts for the model (colour judgments come from our CIELAB analysis). */
+  function adviceContext() {
+    const res = room.result, cfg = getConfig(), st = stageFor(cfg, state.age), r = res.room;
+    const present = CATEGORIES.filter((c) => (r.infant_categories[c] || 0) >= 0.02);
+    return {
+      age: formatAge(state.age),
+      stage: { label: st.label, title: st.title, summary: st.summary, example: st.example },
+      room: {
+        level: VIS[r.visibility[st.id]].label,
+        low_chroma_share: r.low_chroma_share_objects,
+        categories_present: present,
+        categories_missing: CATEGORIES.filter((c) => !present.includes(c)),
+        palette: r.palette.map((p) => `${p.name} ${Math.round(p.ratio * 100)}%（${CHROMA_TAG[p.chroma_level]}）`),
+      },
+      objects: res.objects.map((o) => ({
+        id: o.id,
+        label: o.label,
+        level: VIS[o.visibility[st.id]].label,
+        colors: o.colors.slice(0, 4).map((c) => `${c.name}（${CHROMA_TAG[c.chroma_level]}）`),
+        notes: o.conditions.map((c) => cfg.conditions[c]).filter(Boolean),
+      })),
+      rules: cfg.rules.filter((x) => x.stage === st.id).map(({ title, text, source }) => ({ title, text, source })),
+    };
+  }
+
+  function resetAdvice() {
+    $("#adviceResult").hidden = true;
+    $("#adviceBtn").hidden = false;
+    $("#adviceBtn").disabled = !!(adviceInfo?.error && !adviceInfo?.loading);
+    $("#adviceBtn").textContent = "產生建議";
+    if (adviceInfo && !adviceInfo.error) setAdviceStatus("");
+  }
+
+  async function runAdvice() {
+    const btn = $("#adviceBtn");
+    btn.disabled = true;
+    const started = Date.now();
+    const tick = setInterval(() => {
+      setAdviceStatus(`AI 正在看你的房間…（${Math.round((Date.now() - started) / 1000)} 秒）`);
+    }, 1000);
+    setAdviceStatus("AI 正在看你的房間…");
+    try {
+      const a = await api.advice(room.work, adviceContext());
+      renderAdvice(a);
+      setAdviceStatus("");
+      btn.textContent = "重新產生";
+    } catch (e) {
+      setAdviceStatus(e.message);
+      refreshAdviceInfo();
+    } finally {
+      clearInterval(tick);
+      btn.disabled = false;
+    }
+  }
+
+  function objectChips(ids) {
+    const objs = room.result.objects;
+    return ids.map((id) => objs.find((o) => o.id === id)).filter(Boolean).map((o) => {
+      const b = el("button", { class: "obj-chip", type: "button" }, `#${o.id} ${o.label}`);
+      b.addEventListener("click", () => {
+        select(o.id, true);
+        $("#roomCanvas").scrollIntoView({ behavior: "smooth", block: "center" });
+      });
+      return b;
+    });
+  }
+
+  function renderAdvice(a) {
+    $("#adviceSummary").textContent = a.summary;
+    const sl = $("#adviceSuggestions");
+    sl.innerHTML = "";
+    for (const s of a.suggestions) {
+      sl.append(el("li", {}, el("b", {}, s.title), el("p", {}, s.detail),
+        s.objects?.length ? el("div", { class: "obj-chips" }, ...objectChips(s.objects)) : null));
+    }
+    const al = $("#adviceActivities");
+    al.innerHTML = "";
+    for (const act of a.activities) al.append(el("li", {}, el("b", {}, act.title), el("p", {}, act.detail)));
+    $("#adviceActivitiesWrap").hidden = !a.activities.length;
+    $("#adviceMeta").textContent = `${a.mode === "agy" ? "Gemini（Antigravity CLI）" : a.model}・${a.elapsed_s} 秒`
+      + (a.format_ok ? "" : "・模型沒有照格式回答，以上為原始內容");
+    $("#adviceResult").hidden = false;
   }
 
   /* ───────── wiring ───────── */
+
+  refreshAdviceInfo();
+  $("#adviceBtn").addEventListener("click", runAdvice);
 
   const onFile = (e) => {
     const f = e.target.files?.[0];

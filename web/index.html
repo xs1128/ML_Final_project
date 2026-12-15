@@ -661,6 +661,14 @@
             <ul class="findings" id="roomFindings"></ul>
           </div>
 
+          <section class="panel" aria-labelledby="roomStripTitle">
+            <h3 id="roomStripTitle">各月齡的明顯程度</h3>
+            <ol class="stage-strip" id="roomStrip"></ol>
+            <div class="legend" aria-hidden="true">
+              <span class="lvl-high"><i></i>明顯</span><span class="lvl-mid"><i></i>普通</span><span class="lvl-low"><i></i>不太明顯</span>
+            </div>
+          </section>
+
           <section class="panel" aria-labelledby="paletteTitle">
             <h3 id="paletteTitle">房間色盤</h3>
             <p class="muted small">所有物品的顏色依面積合計。</p>
@@ -674,14 +682,6 @@
             <p class="muted small">嬰兒約 4–6 個月起會把顏色歸為紅、黃、綠、藍、紫五類（Skelton et al., 2022）。</p>
           </section>
 
-          <section class="panel" aria-labelledby="roomStripTitle">
-            <h3 id="roomStripTitle">各月齡的明顯程度</h3>
-            <ol class="stage-strip" id="roomStrip"></ol>
-            <div class="legend" aria-hidden="true">
-              <span class="lvl-high"><i></i>明顯</span><span class="lvl-mid"><i></i>普通</span><span class="lvl-low"><i></i>不太明顯</span>
-            </div>
-          </section>
-
           <section class="panel" aria-labelledby="roomObjTitle">
             <h3 id="roomObjTitle">物件</h3>
             <ul class="obj-list" id="roomObjects"></ul>
@@ -691,6 +691,25 @@
             <h3 id="roomSuggestTitle">建議補充的顏色</h3>
             <p class="muted">房間裡缺少或很少的色類，可以用這些顏色的玩具或布品補上。</p>
             <ul class="suggest-list" id="roomSuggest"></ul>
+          </section>
+
+          <section class="panel advice" id="roomAdviceCard" aria-labelledby="adviceTitle" hidden>
+            <div class="panel-head">
+              <h3 id="adviceTitle">AI 佈置建議</h3>
+              <span class="tag" id="adviceMode"></span>
+            </div>
+            <p class="muted small" id="adviceNotice"></p>
+            <button class="btn btn-primary advice-btn" id="adviceBtn">產生建議</button>
+            <p class="advice-status" id="adviceStatus" role="status" aria-live="polite" hidden></p>
+            <div id="adviceResult" hidden>
+              <p class="advice-summary" id="adviceSummary"></p>
+              <ol class="advice-list" id="adviceSuggestions"></ol>
+              <div id="adviceActivitiesWrap">
+                <h4>親子遊戲</h4>
+                <ul class="advice-list" id="adviceActivities"></ul>
+              </div>
+              <p class="muted small" id="adviceMeta"></p>
+            </div>
           </section>
 
           <section class="panel babyview" id="roomBaby" aria-labelledby="roomBabyTitle">

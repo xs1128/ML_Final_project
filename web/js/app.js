@@ -42,6 +42,7 @@ function show(screen, push = true) {
   if (screen === "room" && !state.roomResult) screen = "home";
   const update = () => {
     $$(".screen").forEach((s) => (s.hidden = s.dataset.screen !== screen));
+    updateBadge();
     window.scrollTo(0, 0);
   };
   const types = [ORDER[screen] < ORDER[current] ? "backward" : "forward"];
@@ -447,9 +448,15 @@ function renderFeatures(r) {
 
 /* ───────────────────────── mode badge ───────────────────────── */
 
+/** Shown while the last analysis ran in demo mode; room assessment falls back too (mock-room.js). */
+function updateBadge() {
+  const screen = $$(".screen").find((s) => !s.hidden)?.dataset.screen;
+  $("#modeBadge").hidden = !(state.mock && ["home", "select", "result", "room"].includes(screen));
+}
+
 function setMock(mock) {
   state.mock = mock;
-  $("#modeBadge").hidden = !mock;
+  updateBadge();
 }
 
 /* ───────────────────────── init ───────────────────────── */

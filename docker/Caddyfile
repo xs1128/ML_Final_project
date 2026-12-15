@@ -4,11 +4,18 @@
 	local_certs
 	skip_install_trust
 	auto_https disable_redirects
+	# Clients connecting by IP send no SNI; without this Caddy has no certificate to offer and the TLS handshake fails.
+	default_sni {$LAN_IP}
 }
 
 (app) {
 	request_body {
 		max_size 25MB
+	}
+
+	# AI advice (VLM container); more specific than /api/* so Caddy matches it first
+	handle /api/advice* {
+		reverse_proxy vlm:8001
 	}
 
 	handle /api/* {
