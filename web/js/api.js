@@ -1,7 +1,10 @@
 // API layer. Calls the FastAPI backend; when an endpoint is not implemented yet
-// (404/405/501) it falls back to the in-browser demo (mock.js) and flags `mock: true`.
+// (404/405/501) it falls back to the in-browser demo (mock.js, mock-room.js) and flags `mock: true`.
+// The same happens for one request when Caddy is up but the API is not (502/503/504: the container
+// is starting, reloading or stopped); the next request tries the server again.
+// Add ?demo to the page URL to force the demo even when the server is up (e.g. for a presentation).
 //
-// ── API contract (to be implemented in app/) ─────────────────────────────
+// ── API contract (app/main.py; /api/babyview not implemented yet) ────────
 // POST /api/detect     form: image(jpeg)
 //   → { boxes: [{ x, y, w, h, label, score }] }            (x,y,w,h normalised 0–1)
 // POST /api/analyze    form: image(jpeg), age_months(int), selection(JSON)
@@ -20,14 +23,17 @@
 //   (parameters: stages.json "babyview"; see mock.js babyViewMock for the reference model)
 
 import { analyzeMock, babyViewMock } from "./mock.js";
+import { roomMock } from "./mock-room.js";
 
 class NotImplemented extends Error {}
+
+const FORCE_DEMO = new URLSearchParams(location.search).has("demo");
 
 // endpoints that answered 404/405/501 — skipped for the rest of the page session
 const missing = new Set();
 
 async function post(path, form) {
-  if (missing.has(path)) throw new NotImplemented(path);
+  if (FORCE_DEMO || missing.has(path)) throw new NotImplemented(path);
   let r;
   try {
     r = await fetch(path, { method: "POST", body: form });
@@ -38,6 +44,8 @@ async function post(path, form) {
     missing.add(path);
     throw new NotImplemented(`${path} ${r.status}`);
   }
+  // gateway errors are temporary: demo for this request only, not added to `missing`
+  if ([502, 503, 504].includes(r.status)) throw new NotImplemented(`${path} ${r.status}`);
   if (!r.ok) {
     let msg = `${r.status}`;
     try { msg = (await r.json()).detail || msg; } catch {}
@@ -59,6 +67,7 @@ function canvasToBlob(canvas, maxSide = 1600) {
 }
 
 export async function health() {
+  if (FORCE_DEMO) return null;
   try {
     const r = await fetch("/api/health");
     return r.ok ? await r.json() : null;
@@ -94,7 +103,9 @@ export async function analyze(canvas, selection, age, config) {
 }
 
 /**
- * Room assessment (implemented on the server; needs GPU segmentation, so there is no demo fallback).
+ * Room assessment (server: YOLO-World + MobileSAM on a GPU). Without the server, mock-room.js
+ * segments the photo by colour in the browser and returns the same shape, with `labels`
+ * (Uint8Array, W×H) in place of `label_map` and `mock: true`.
  * POST /api/room  form: image(jpeg), age_months(int), points(JSON [[x,y],…] normalised taps)
  *   → { width, height, label_map: "data:image/png;base64,…" (pixel value = object id, 0 = none),
  *       objects: [{ id, label, source: "detected"|"tap", score, bbox, centroid,
@@ -104,7 +115,7 @@ export async function analyze(canvas, selection, age, config) {
  *               visibility: {stage: level}, level_counts: {low, mid, high} },
  *       suggestions: [{ hex, name, category?, pattern? }] }
  */
-export async function room(canvas, age, points) {
+export async function room(canvas, age, points, config) {
   const form = new FormData();
   form.append("image", await canvasToBlob(canvas), "room.jpg");
   form.append("age_months", String(age));
@@ -112,7 +123,7 @@ export async function room(canvas, age, points) {
   try {
     return await (await post("/api/room", form)).json();
   } catch (e) {
-    if (e instanceof NotImplemented) throw new Error("房間評估需要伺服器端的物件切割（GPU），目前連不到伺服器。");
+    if (e instanceof NotImplemented) return roomMock(canvas, age, points, config);
     throw e;
   }
 }
