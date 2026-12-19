@@ -133,15 +133,15 @@ def color_distance(colors_a: list[dict[str, Any]], colors_b: list[dict[str, Any]
     shared_names = sorted(names_a & names_b)
 
     if weighted_de <= 12.0:
-        reason = f"整體色彩高度相似（ΔE00 {weighted_de:.1f}）"
+        reason = f"顏色非常接近（ΔE00 {weighted_de:.1f}）"
     elif shared_cats:
-        reason = f"同屬「{'、'.join(shared_cats)}」色系（ΔE00 {weighted_de:.1f}）"
+        reason = f"都是「{'、'.join(shared_cats)}」色系（ΔE00 {weighted_de:.1f}）"
     elif shared_names:
-        reason = f"都包含「{'、'.join(shared_names[:2])}」（ΔE00 {weighted_de:.1f}）"
+        reason = f"都有「{'、'.join(shared_names[:2])}」（ΔE00 {weighted_de:.1f}）"
     elif best_pair_name and best_pair_de <= 16.0:
-        reason = f"主色「{best_pair_name}」相近（ΔE00 {best_pair_de:.1f}）"
+        reason = f"主色「{best_pair_name}」很像（ΔE00 {best_pair_de:.1f}）"
     else:
-        reason = f"色彩分布相近（ΔE00 {weighted_de:.1f}）"
+        reason = f"整體配色相近（ΔE00 {weighted_de:.1f}）"
 
     return {
         "weighted_de": round(weighted_de, 2),
@@ -270,23 +270,23 @@ def summarize_records(records: list[dict[str, Any]]) -> dict[str, Any]:
 
     highlights: list[str] = []
     if total == 0:
-        highlights.append("尚無觀察紀錄，掃描玩具並記下寶寶反應後，這裡會自動整理孩子的色彩偏好。")
+        highlights.append("目前還沒有紀錄，多拍幾次並記下寶寶的反應，這裡就會幫你整理出他喜歡的顏色。")
     else:
         pos_pct = round(sentiment_counts["positive"] / total * 100)
-        highlights.append(f"目前累積 {total} 筆觀察紀錄，其中 {sentiment_counts['positive']} 筆（{pos_pct}%）呈現正向關注反應。")
+        highlights.append(f"目前已經記了 {total} 筆，其中有 {sentiment_counts['positive']} 次（{pos_pct}%）寶寶看起來很感興趣。")
         if by_infant_category:
             top_c = by_infant_category[0]
             highlights.append(
-                f"在已記錄的色系中，「{top_c['category']}」色系的正向反應最明顯（{top_c['positive_count']}/{top_c['count']} 筆，{round(top_c['positive_rate'] * 100)}%）。"
+                f"目前看來，寶寶對「{top_c['category']}」色系最有興趣（{top_c['positive_count']}/{top_c['count']} 次，{round(top_c['positive_rate'] * 100)}%）。"
             )
         high_c = next((x for x in by_chroma if x["level"] == "high"), None)
         low_c = next((x for x in by_chroma if x["level"] == "low"), None)
         if high_c and low_c:
             highlights.append(
-                f"高彩度物品正向反應比例為 {round(high_c['positive_rate'] * 100)}%（{high_c['count']} 筆），低彩度物品為 {round(low_c['positive_rate'] * 100)}%（{low_c['count']} 筆）。"
+                f"鮮豔（高彩度）的東西讓寶寶感興趣的比例是 {round(high_c['positive_rate'] * 100)}%（{high_c['count']} 次），淡色／米色（低彩度）則是 {round(low_c['positive_rate'] * 100)}%（{low_c['count']} 次）。"
             )
         if top_reactions:
-            highlights.append(f"最常出現的互動反應是「{top_reactions[0]['reaction']}」（{top_reactions[0]['count']} 次）。")
+            highlights.append(f"寶寶最常出現的反應是「{top_reactions[0]['reaction']}」（{top_reactions[0]['count']} 次）。")
 
     return {
         "total": total,

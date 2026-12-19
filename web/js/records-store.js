@@ -128,11 +128,11 @@ export function colorDistance(colorsA, colorsB) {
   const sharedNames = [...namesA].filter((n) => namesB.has(n)).sort();
 
   let reason;
-  if (weightedDe <= 12) reason = `整體色彩高度相似（ΔE00 ${weightedDe.toFixed(1)}）`;
-  else if (sharedCategories.length) reason = `同屬「${sharedCategories.join("、")}」色系（ΔE00 ${weightedDe.toFixed(1)}）`;
-  else if (sharedNames.length) reason = `都包含「${sharedNames.slice(0, 2).join("、")}」（ΔE00 ${weightedDe.toFixed(1)}）`;
-  else if (bestPairName && bestPairDe <= 16) reason = `主色「${bestPairName}」相近（ΔE00 ${bestPairDe.toFixed(1)}）`;
-  else reason = `色彩分布相近（ΔE00 ${weightedDe.toFixed(1)}）`;
+  if (weightedDe <= 12) reason = `顏色非常接近（ΔE00 ${weightedDe.toFixed(1)}）`;
+  else if (sharedCategories.length) reason = `都是「${sharedCategories.join("、")}」色系（ΔE00 ${weightedDe.toFixed(1)}）`;
+  else if (sharedNames.length) reason = `都有「${sharedNames.slice(0, 2).join("、")}」（ΔE00 ${weightedDe.toFixed(1)}）`;
+  else if (bestPairName && bestPairDe <= 16) reason = `主色「${bestPairName}」很像（ΔE00 ${bestPairDe.toFixed(1)}）`;
+  else reason = `整體配色相近（ΔE00 ${weightedDe.toFixed(1)}）`;
 
   return {
     weighted_de: Number(weightedDe.toFixed(2)),
@@ -227,21 +227,21 @@ export function summarizeLocal(records) {
 
   const highlights = [];
   if (total === 0) {
-    highlights.push("尚無觀察紀錄，掃描玩具並記下寶寶反應後，這裡會自動整理孩子的色彩偏好。");
+    highlights.push("目前還沒有紀錄，多拍幾次並記下寶寶的反應，這裡就會幫你整理出他喜歡的顏色。");
   } else {
     const posPct = Math.round((sentimentCounts.positive / total) * 100);
-    highlights.push(`目前累積 ${total} 筆觀察紀錄，其中 ${sentimentCounts.positive} 筆（${posPct}%）呈現正向關注反應。`);
+    highlights.push(`目前已經記了 ${total} 筆，其中有 ${sentimentCounts.positive} 次（${posPct}%）寶寶看起來很感興趣。`);
     if (byInfantCategory.length) {
       const top = byInfantCategory[0];
-      highlights.push(`在已記錄的色系中，「${top.category}」色系的正向反應最明顯（${top.positive_count}/${top.count} 筆，${Math.round(top.positive_rate * 100)}%）。`);
+      highlights.push(`目前看來，寶寶對「${top.category}」色系最有興趣（${top.positive_count}/${top.count} 次，${Math.round(top.positive_rate * 100)}%）。`);
     }
     const highC = byChroma.find((x) => x.level === "high");
     const lowC = byChroma.find((x) => x.level === "low");
     if (highC && lowC) {
-      highlights.push(`高彩度物品正向反應比例為 ${Math.round(highC.positive_rate * 100)}%（${highC.count} 筆），低彩度物品為 ${Math.round(lowC.positive_rate * 100)}%（${lowC.count} 筆）。`);
+      highlights.push(`鮮豔（高彩度）的東西讓寶寶感興趣的比例是 ${Math.round(highC.positive_rate * 100)}%（${highC.count} 次），淡色／米色（低彩度）則是 ${Math.round(lowC.positive_rate * 100)}%（${lowC.count} 次）。`);
     }
     if (topReactions.length) {
-      highlights.push(`最常出現的互動反應是「${topReactions[0].reaction}」（${topReactions[0].count} 次）。`);
+      highlights.push(`寶寶最常出現的反應是「${topReactions[0].reaction}」（${topReactions[0].count} 次）。`);
     }
   }
 

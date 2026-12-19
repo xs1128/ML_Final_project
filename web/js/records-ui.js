@@ -10,9 +10,9 @@ import * as store from "./records-store.js";
 import { $, $$, VIS, el, formatAge, stageFor, toast } from "./ui.js";
 
 const SENTIMENT_BADGE = {
-  positive: { label: "正向關注", cls: "is-positive" },
-  neutral: { label: "一般／中性", cls: "is-neutral" },
-  negative: { label: "較無興趣／避開", cls: "is-negative" },
+  positive: { label: "很感興趣", cls: "is-positive" },
+  neutral: { label: "反應平平", cls: "is-neutral" },
+  negative: { label: "不太喜歡", cls: "is-negative" },
 };
 
 function formatDate(iso) {
@@ -126,12 +126,12 @@ export function initRecords({ state, show, getConfig }) {
       if (!matches.length) {
         sec.hidden = false;
         hint.textContent = totalRecords
-          ? "目前紀錄庫裡還沒有顏色相近的過往紀錄，記錄這次觀察後就會開始累積關聯。"
-          : "還沒有儲存過觀察紀錄；記下寶寶對這個物品的反應，下次掃描相似顏色就會自動提醒。";
+          ? "目前還沒有顏色類似的紀錄，把這次記下來，下次就能對照看看囉。"
+          : "還沒存過任何紀錄；記下寶寶對這個東西的反應，下次拍到類似顏色就會出現在這裡。";
         return;
       }
       sec.hidden = false;
-      hint.textContent = `找到 ${matches.length} 筆顏色相近的過往觀察，幫助你對照寶寶的偏好與反應：`;
+      hint.textContent = `以前也有拍過 ${matches.length} 筆顏色很像的東西，看看寶寶當時的反應：`;
       for (const rec of matches) {
         const swatches = (rec.analysis?.colors || []).slice(0, 4).map((c) =>
           el("i", { class: "mini-swatch", style: `background:${c.hex}`, title: c.name || c.hex }));
@@ -242,7 +242,7 @@ export function initRecords({ state, show, getConfig }) {
     const reactions = [...selectedReactions];
 
     if (!name && !note && !reactions.length) {
-      toast("請至少填寫物件名稱、選擇一個寶寶反應，或寫下觀察筆記。");
+      toast("至少幫它取個名字、選一個反應，或寫句筆記再存喔。");
       return;
     }
 
@@ -274,10 +274,10 @@ export function initRecords({ state, show, getConfig }) {
       if (msg) {
         msg.hidden = false;
         msg.textContent = local
-          ? "已儲存在本機瀏覽器觀察紀錄庫。下次掃描相似顏色時會自動出現！"
-          : "已儲存至觀察紀錄庫。下次掃描相似顏色時會自動出現！";
+          ? "已經存起來囉！下次拍到類似顏色的東西時會自動顯示。"
+          : "已經存起來囉！下次拍到類似顏色的東西時會自動顯示。";
       }
-      toast("已儲存觀察紀錄");
+      toast("已存好這筆紀錄");
       await loadSimilarForResult(r);
     } catch (err) {
       toast(err.message || "儲存失敗，請再試一次");
@@ -294,7 +294,7 @@ export function initRecords({ state, show, getConfig }) {
     $("#objAdviceResult").hidden = true;
     $("#objAdviceStatus").hidden = true;
     $("#objAdviceBtn").disabled = false;
-    $("#objAdviceBtn").textContent = "產生白話解說";
+    $("#objAdviceBtn").textContent = "幫我整理成白話";
 
     vlmHealth = await api.adviceHealth();
     if (!vlmHealth) {
@@ -390,7 +390,7 @@ export function initRecords({ state, show, getConfig }) {
         el("li", { class: "insight-bar-row" },
           el("div", { class: "insight-bar-head" },
             el("b", {}, item[labelKey]),
-            el("span", { class: "muted small" }, `${item.positive_count}/${item.count} 筆正向（${pct}%）`),
+            el("span", { class: "muted small" }, `${item.positive_count}/${item.count} 次感興趣（${pct}%）`),
           ),
           el("div", { class: "insight-bar" },
             el("i", { style: `width:${pct}%` }),
@@ -412,8 +412,8 @@ export function initRecords({ state, show, getConfig }) {
     const modeNote = $("#recordsModeNote");
     if (modeNote) {
       modeNote.textContent = listRes.local
-        ? "目前使用瀏覽器本機儲存（示範／離線模式），紀錄僅保留在這台裝置。"
-        : "紀錄儲存於本機伺服器的觀察資料庫（data/records.db）。";
+        ? "目前資料存在這台手機或電腦的瀏覽器裡（示範模式）。"
+        : "目前資料存在伺服器的資料庫裡。";
     }
 
     // Insights highlights
@@ -454,8 +454,8 @@ export function initRecords({ state, show, getConfig }) {
       list.append(
         el("li", { class: "records-empty muted" },
           insights.total === 0
-            ? "還沒有任何觀察紀錄。掃描玩具後在結果頁即可記下寶寶的反應，或點上方「載入範例紀錄」試試相似色關聯。"
-            : "找不到符合篩選條件的紀錄。")
+            ? "還沒有任何紀錄喔！拍完玩具後就能在結果頁記下寶寶的反應，也可以先點右上角「載入範例看看」。"
+            : "找不到符合條件的紀錄。")
       );
       return;
     }
@@ -468,7 +468,7 @@ export function initRecords({ state, show, getConfig }) {
       const swatches = (rec.analysis?.colors || []).slice(0, 5).map((c) =>
         el("i", { class: "mini-swatch", style: `background:${c.hex}`, title: `${c.name || c.hex} ${Math.round((c.ratio || 0) * 100)}%` }));
       const sent = SENTIMENT_BADGE[rec.sentiment] || SENTIMENT_BADGE.neutral;
-      const editBtn = el("button", { type: "button", class: "link small" }, "編輯分類／筆記");
+      const editBtn = el("button", { type: "button", class: "link small" }, "修改");
       editBtn.addEventListener("click", () => { editingId = rec.id; renderRecordsScreen(); });
       const delBtn = el("button", { type: "button", class: "link small link-danger" }, "刪除");
       delBtn.addEventListener("click", async () => {
@@ -571,7 +571,7 @@ export function initRecords({ state, show, getConfig }) {
     await store.seedDemoRecords();
     await refreshCount();
     await renderRecordsScreen();
-    toast("已載入 3 筆範例觀察紀錄");
+    toast("已放入 3 筆範例紀錄");
   });
   $("#exportRecordsBtn")?.addEventListener("click", onExportJson);
 

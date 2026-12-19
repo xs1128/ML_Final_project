@@ -123,7 +123,7 @@ class SimilarityAndInsightsTests(unittest.TestCase):
         self.assertEqual(summary["by_infant_category"][0]["category"], "紅")
         self.assertEqual(summary["by_infant_category"][0]["positive_rate"], 1.0)
         self.assertEqual(len(summary["by_chroma"]), 2)
-        self.assertTrue(any("高彩度物品" in h for h in summary["highlights"]))
+        self.assertTrue(any("高彩度" in h for h in summary["highlights"]))
 
 
 if __name__ == "__main__":
