@@ -40,6 +40,7 @@
 
   <header class="topbar">
     <div class="topbar-inner">
+      <button id="backBtn" class="icon-btn" type="button" aria-label="回上一頁" hidden><svg class="lucide" aria-hidden="true"><use href="icons.svg#chevron-left"/></svg></button>
       <button class="brand" data-go="home" aria-label="回首頁">
         <span class="mark" aria-hidden="true"><i></i><i></i><i></i><i></i></span>
         <span class="brand-name">色彩篩選器</span>
@@ -48,7 +49,7 @@
       <div class="topbar-right">
         <button id="modeBadge" class="badge" hidden>示範模式</button>
         <button id="openRecordsBtn" class="chip chip-records" type="button" aria-label="開啟寶寶觀察紀錄">
-          觀察紀錄 <span id="recordsCount" class="count-pill" hidden>0</span>
+          <svg class="lucide" aria-hidden="true"><use href="icons.svg#notebook-pen"/></svg><span class="chip-text">觀察紀錄</span><span id="recordsCount" class="count-pill" hidden>0</span>
         </button>
         <button id="ageChip" class="chip" data-go="home" aria-label="修改寶寶月齡">6 個月</button>
       </div>
@@ -63,19 +64,19 @@
           <p class="eyebrow">米色寶寶的悲哀・給家長的色彩篩選器</p>
           <h1><span class="h1-line"><span>這個玩具的顏色，</span></span><span class="h1-line"><span>寶寶看得清楚嗎？</span></span></h1>
           <div class="hero-view" role="img" aria-label="同一個玩具，大圓是寶寶看到的樣子，小圓是大人看到的樣子">
-            <div class="eye"><span class="lens"><canvas id="heroBaby"></canvas></span><b>寶寶看到的</b></div>
+            <div class="eye"><span class="lens"><canvas id="heroBaby"></canvas></span><b>寶寶</b></div>
             <div class="eye eye-adult"><span class="lens"><img src="samples/colorful.jpg" alt="" width="960" height="720"></span><b>大人</b></div>
           </div>
           <ul class="intro-links">
             <li>
               <button type="button" class="intro-link" commandfor="bgDialog" command="show-modal">
-                <span class="il-mark" aria-hidden="true"><i style="--c: var(--beige)"></i><i style="--c: #C9B497"></i><i style="--c: var(--cat-red)"></i><i style="--c: var(--cat-yellow)"></i><i style="--c: var(--cat-blue)"></i></span>
+                <svg class="lucide" aria-hidden="true"><use href="icons.svg#info"/></svg>
                 <span>說明</span>
               </button>
             </li>
             <li>
               <a class="intro-link" href="#method">
-                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14m-6-6 6 6 6-6"/></svg>
+                <svg class="lucide" aria-hidden="true"><use href="icons.svg#arrow-down"/></svg>
                 <span>專案怎麼做的</span>
               </a>
             </li>
@@ -90,17 +91,17 @@
             </div>
             <output id="ageValue" for="ageRange" aria-live="polite">6 個月</output>
             <div class="age-control">
-              <button class="icon-btn" data-age-step="-1" aria-label="減少一個月">−</button>
-              <input type="range" class="age-range" id="ageRange" min="0" max="60" step="1" value="6" aria-label="寶寶月齡">
-              <button class="icon-btn" data-age-step="1" aria-label="增加一個月">+</button>
+              <button class="icon-btn" data-age-step="-1" aria-label="減少一個月"><svg class="lucide" aria-hidden="true"><use href="icons.svg#minus"/></svg></button>
+              <input type="range" class="age-range" id="ageRange" min="0" max="12" step="any" value="6" aria-label="寶寶月齡">
+              <button class="icon-btn" data-age-step="1" aria-label="增加一個月"><svg class="lucide" aria-hidden="true"><use href="icons.svg#plus"/></svg></button>
             </div>
             <p id="stageSummary" class="stage-summary"></p>
           </section>
 
           <div class="actions">
-            <label class="shot" for="fileAlbum"><span class="shot-dot"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="2"/><path d="m21 16-5-5-9 9"/></svg></span>相簿</label>
+            <label class="shot" for="fileAlbum"><span class="shot-dot"><svg class="lucide" aria-hidden="true"><use href="icons.svg#image"/></svg></span>相簿</label>
             <input id="fileAlbum" class="visually-hidden" type="file" accept="image/*">
-            <label class="shot shot-main" for="fileCamera"><span class="shot-dot"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4h6l1.5 2H20a1 1 0 0 1 1 1v11a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h3.5z"/><circle cx="12" cy="12.5" r="3.5"/></svg></span>拍照</label>
+            <label class="shot shot-main" for="fileCamera"><span class="shot-dot"><svg class="lucide" aria-hidden="true"><use href="icons.svg#camera"/></svg></span>拍照</label>
             <input id="fileCamera" class="visually-hidden" type="file" accept="image/*" capture="environment">
             <a class="shot" href="#samplesTitle"><span class="shot-dot"><img src="samples/colorful.jpg" alt="" width="960" height="720"></span>範例</a>
           </div>
@@ -152,17 +153,17 @@
         <h2 id="stepsTitle" class="band-title">怎麼用</h2>
           <ol class="how-steps" aria-label="使用步驟">
             <li>
-              <span class="step-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M9 4h6l1.5 2H20a1 1 0 0 1 1 1v11a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h3.5z"/><circle cx="12" cy="12.5" r="3.5"/></svg></span>
+              <span class="step-icon" aria-hidden="true"><svg class="lucide" aria-hidden="true"><use href="icons.svg#camera"/></svg></span>
               <b>拍照或選範例</b>
               <small>玩具、家具或整個房間</small>
             </li>
             <li>
-              <span class="step-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M9 11V5.5a1.5 1.5 0 0 1 3 0V10m0-1.5a1.5 1.5 0 0 1 3 0V11m0-1a1.5 1.5 0 0 1 3 0v4.5a6 6 0 0 1-6 6h-.6a6 6 0 0 1-4.6-2.2L4.5 15a1.6 1.6 0 0 1 2.4-2.1L9 15"/></svg></span>
+              <span class="step-icon" aria-hidden="true"><svg class="lucide" aria-hidden="true"><use href="icons.svg#pointer"/></svg></span>
               <b>點選物件</b>
               <small>切出物件、量測顏色</small>
             </li>
             <li>
-              <span class="step-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg></span>
+              <span class="step-icon" aria-hidden="true"><svg class="lucide" aria-hidden="true"><use href="icons.svg#eye"/></svg></span>
               <b>看結果</b>
               <small>明顯程度、寶寶視角、配色建議</small>
             </li>
@@ -486,7 +487,7 @@
       </section>
 
           <details class="disclosure tips">
-            <summary><span class="note-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M9 18h6M10 21h4M12 3a6 6 0 0 0-3.6 10.8c.6.5 1 1.2 1 2V16h5.2v-.2c0-.8.4-1.5 1-2A6 6 0 0 0 12 3z"/></svg></span>拍照小技巧</summary>
+            <summary><span class="note-icon" aria-hidden="true"><svg class="lucide" aria-hidden="true"><use href="icons.svg#lightbulb"/></svg></span>拍照小技巧</summary>
             <ul>
               <li>在物品旁放一張<strong>灰卡</strong>或色卡，顏色會更準（一般白紙含螢光劑，不建議）。</li>
               <li>盡量在自然光下拍，室內黃光會讓顏色偏黃。</li>
@@ -520,7 +521,6 @@
       </div>
       <ul id="objectPicks" class="picks" aria-label="找到的物件"></ul>
       <div class="bottom-bar">
-        <button class="btn btn-secondary" data-go="home">重拍</button>
         <button class="btn btn-primary" id="analyzeBtn" disabled hidden>開始分析</button>
       </div>
     </section>
@@ -552,9 +552,9 @@
               <input type="range" min="0" max="100" value="50" aria-label="左右拖曳比較寶寶與大人看到的畫面">
             </div>
             <div class="age-control">
-              <button class="icon-btn" data-age-step="-1" aria-label="減少一個月">−</button>
-              <input type="range" class="age-range" min="0" max="60" step="1" value="6" aria-label="寶寶月齡">
-              <button class="icon-btn" data-age-step="1" aria-label="增加一個月">+</button>
+              <button class="icon-btn" data-age-step="-1" aria-label="減少一個月"><svg class="lucide" aria-hidden="true"><use href="icons.svg#minus"/></svg></button>
+              <input type="range" class="age-range" min="0" max="12" step="any" value="6" aria-label="寶寶月齡">
+              <button class="icon-btn" data-age-step="1" aria-label="增加一個月"><svg class="lucide" aria-hidden="true"><use href="icons.svg#plus"/></svg></button>
             </div>
           </div>
           <div class="vis">
@@ -683,8 +683,7 @@
       <p class="disclaimer">本工具提供色彩參考，不是醫療或發展評估。低彩度不代表孩子看不到這個顏色，只是較不容易成為明顯的視覺線索。寶寶視角是依研究資料推估的示意，非醫學檢測。若對孩子的視力有疑慮，請諮詢兒科或眼科醫師。</p>
 
       <div class="bottom-bar">
-        <button class="btn btn-secondary" data-go="home">回首頁</button>
-        <button class="btn btn-primary" id="rescanBtn">再掃一件</button>
+        <button class="btn btn-primary" id="rescanBtn" aria-label="再掃一件"><svg class="lucide" aria-hidden="true"><use href="icons.svg#camera"/></svg><span class="btn-text">再掃一件</span></button>
       </div>
     </section>
 
@@ -791,8 +790,7 @@
       <p class="disclaimer">物品由 AI 自動偵測與切割，可能有遺漏或切得不完整，顏色量測也還沒做白平衡校正。本工具提供色彩參考，不是醫療或發展評估。</p>
 
       <div class="bottom-bar">
-        <button class="btn btn-secondary" data-go="home">回首頁</button>
-        <button class="btn btn-primary" id="roomRescan">再拍一間</button>
+        <button class="btn btn-primary" id="roomRescan" aria-label="再拍一間"><svg class="lucide" aria-hidden="true"><use href="icons.svg#camera"/></svg><span class="btn-text">再拍一間</span></button>
       </div>
     </section>
 
@@ -837,8 +835,7 @@
       <ul id="recordsList" class="records-list"></ul>
 
       <div class="bottom-bar">
-        <button class="btn btn-secondary" data-go="home">回首頁</button>
-        <button class="btn btn-primary" id="recordsNewScanBtn">再拍一件</button>
+        <button class="btn btn-primary" id="recordsNewScanBtn" aria-label="再拍一件"><svg class="lucide" aria-hidden="true"><use href="icons.svg#camera"/></svg><span class="btn-text">再拍一件</span></button>
       </div>
     </section>
   </main>
@@ -849,7 +846,7 @@
       <span class="sheet-mark" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span>
       <span class="sheet-kicker">說明・研究背景</span>
       <button type="button" class="sheet-x" commandfor="bgDialog" command="close" aria-label="關閉說明" autofocus>
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>
+        <svg class="lucide" aria-hidden="true"><use href="icons.svg#x"/></svg>
       </button>
     </div>
 

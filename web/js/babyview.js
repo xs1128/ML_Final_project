@@ -5,7 +5,37 @@
 import * as api from "./api.js";
 import { babyViewMock } from "./mock.js";
 import { reducedMotion } from "./motion.js";
-import { $, $$, el, formatAge, toast } from "./ui.js";
+import { $, $$, MAX_AGE, el, formatAge, toast } from "./ui.js";
+
+const pause = (ms) => new Promise((done) => setTimeout(done, ms));
+
+export function createBabyFrames(photo, rows, out, degrees) {
+  const table = rows.filter((row) => row.month <= MAX_AGE);
+  const frames = [];
+  const frame = (i) => (frames[i] ??= babyViewMock(photo, table[i].month, table, el("canvas"), degrees));
+  const ctx = out.getContext("2d");
+  out.width = photo.width;
+  out.height = photo.height;
+
+  function draw(month) {
+    const i = Math.max(1, table.findIndex((row) => row.month >= month));
+    const from = table[i - 1].month, mix = (month - from) / (table[i].month - from);
+    ctx.globalAlpha = 1;
+    ctx.drawImage(frame(i - 1), 0, 0);
+    if (!mix) return;
+    ctx.globalAlpha = mix;
+    ctx.drawImage(frame(i), 0, 0);
+  }
+
+  async function prepare() {
+    for (let i = 0; i < table.length; i++) {
+      frame(i);
+      await pause(30);
+    }
+  }
+
+  return { draw, prepare };
+}
 
 const label = (m) => (m === 0 ? "新生兒" : formatAge(m));
 
@@ -13,7 +43,7 @@ export function createBabyView(root, getConfig) {
   const adult = $(".cmp-adult", root), baby = $(".cmp-baby", root);
   const chips = $(".chips", root), caption = $(".baby-caption", root);
   const handle = $(".compare-handle", root), range = $("input[type=range]", root);
-  let image = null, month = 0, degrees = 0, sweeping = 0;
+  let image = null, month = 0, frames = null, sweeping = 0;
 
   function split(v) {
     range.value = v;
@@ -40,12 +70,16 @@ export function createBabyView(root, getConfig) {
     requestAnimationFrame(step);
   }
 
-  async function draw() {
+  function drawAdult() {
     adult.width = image.width;
     adult.height = image.height;
     adult.getContext("2d").drawImage(image, 0, 0);
-    $(".compare-label.left", root).textContent = label(month);
-    if (degrees) return babyViewMock(image, month, getConfig().babyview, baby, degrees);
+  }
+
+  async function draw() {
+    $(".compare-label.left", root).textContent = label(Math.round(month));
+    if (frames) return frames.draw(month);
+    drawAdult();
     caption.textContent = "依研究資料推估的示意，非醫學檢測。";
     try {
       await api.babyView(image, month, getConfig(), baby);
@@ -55,9 +89,13 @@ export function createBabyView(root, getConfig) {
   }
 
   function renderCrop(imageCanvas, age, photoDegrees) {
-    image = imageCanvas;
     month = age;
-    degrees = photoDegrees;
+    if (image !== imageCanvas) {
+      image = imageCanvas;
+      drawAdult();
+      const next = (frames = createBabyFrames(image, getConfig().babyview, baby, photoDegrees));
+      pause(2600).then(() => next === frames && next.prepare());
+    }
     draw();
   }
 

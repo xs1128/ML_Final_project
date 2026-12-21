@@ -45,7 +45,7 @@ export function initRoom({ state, show, showLoading, getConfig, setMock }) {
       stop();
       room.selected = null;
       apply(res, image, []);
-      history.replaceState({ screen: "room" }, "");
+      history.replaceState({ ...history.state, screen: "room" }, "");
       show("room", false);
       revealResult($('[data-screen="room"]'));
     } catch (e) {
@@ -108,6 +108,7 @@ export function initRoom({ state, show, showLoading, getConfig, setMock }) {
     const cv = $("#roomCanvas");
     cv.width = W;
     cv.height = H;
+    if (!cv.clientWidth) return;
     const ctx = cv.getContext("2d");
     ctx.drawImage(room.work, 0, 0);
     const img = ctx.getImageData(0, 0, W, H), d = img.data;
@@ -500,4 +501,14 @@ export function initRoom({ state, show, showLoading, getConfig, setMock }) {
     $$("#roomMode button").forEach((x) => x.setAttribute("aria-checked", String(x === b)));
     drawOverlay();
   }));
+
+  return {
+    save: () => ({ ...room }),
+    load(saved) {
+      if (saved.result === room.result) return;
+      Object.assign(room, saved);
+      state.roomResult = room.result;
+      render();
+    },
+  };
 }

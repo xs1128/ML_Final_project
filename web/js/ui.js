@@ -11,7 +11,8 @@ export const VIS = {
 export const LEVEL_COLORS = { high: "#1D8048", mid: "#A56C00", low: "#7D766B" }; // = --good / --ok / --low in style.css
 export const cssPx = (cv) => cv.width / (cv.clientWidth || cv.width);
 export const MARK = "#FF5A36"; // selection marks drawn on photos
-export const FINDING_ICON = { positive: "✓", notice: "!", info: "i" };
+export const MAX_AGE = 12;
+const FINDING_ICON = { positive: "circle-check", notice: "circle-alert", info: "info" };
 export const CHROMA_TAG = { low: "低彩度", mid: "中彩度", high: "高彩度" };
 
 export function el(tag, attrs = {}, ...children) {
@@ -78,14 +79,16 @@ export function fillList(ul, items) {
 
 /** A reminder card (rule from stages.json, or a room-level finding). */
 export function findingItem({ level = "info", title, text, source }) {
+  const icon = el("span", { class: "icon", "aria-hidden": "true" });
+  icon.innerHTML = `<svg class="lucide"><use href="icons.svg#${FINDING_ICON[level] || "info"}"/></svg>`;
   return el("li", { class: `finding ${level}` },
-    el("span", { class: "icon", "aria-hidden": "true" }, FINDING_ICON[level] || "i"),
+    icon,
     el("div", {}, title && el("b", {}, title), text && el("p", {}, text), source && el("small", {}, `出處：${source}`)));
 }
 
 export function renderStageStrip(ol, stages, visibility, currentId) {
   ol.innerHTML = "";
-  for (const s of stages) {
+  for (const s of stages.filter((stage) => stage.min <= MAX_AGE)) {
     const lvl = visibility[s.id] || "mid";
     const cur = s.id === currentId;
     ol.append(el("li", {

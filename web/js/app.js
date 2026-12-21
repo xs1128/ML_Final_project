@@ -1,18 +1,18 @@
 import * as api from "./api.js";
-import { createBabyView } from "./babyview.js";
-import { babyViewMock } from "./mock.js";
+import { createBabyFrames, createBabyView } from "./babyview.js";
 import { initRoom } from "./room.js";
 import { initRecords } from "./records-ui.js";
 import { initHero, setScale } from "./hero.js";
 import { initAbout } from "./about.js";
 import { loadAnime, reducedMotion, revealResult } from "./motion.js";
 import {
-  $, $$, VIS, MARK, el, formatAge, stageFor as stageForCfg, toast, storage, wait, loadImage, toCanvas, findingItem,
+  $, $$, MAX_AGE, VIS, MARK, cssPx, el, formatAge, stageFor as stageForCfg, toast, storage, wait, loadImage, toCanvas, findingItem,
   renderStageStrip, renderColorList, renderSuggestionList, fillList, setLoadingSteps, runLoadingSteps,
 } from "./ui.js";
 
+const MAX_PICKS = 8;
+const DOT = 12;
 const AGE_KEY = "bbb.ageMonths";
-const MAX_AGE = 60;
 const MAX_SIDE = 1280;
 
 const state = {
@@ -30,9 +30,14 @@ const state = {
 const stageFor = (age) => stageForCfg(state.config, age);
 let objBaby;
 let objCrop;
-let heroPhoto;
+let heroFrames;
+let tweenRun = 0;
 let recordsApi;
+let roomApi;
 let loadingRun = 0;
+let scan = {};
+let depth = 0;
+const pages = [{ scan }]; // one entry per step in the browser history, so Back brings its photo and result back
 
 /* ───────────────────────── navigation ───────────────────────── */
 
@@ -40,23 +45,48 @@ let loadingRun = 0;
 const ORDER = { home: 0, select: 1, loading: 2, result: 3, room: 3, records: 3 };
 const vtTypes = typeof ViewTransition !== "undefined" && "types" in ViewTransition.prototype;
 let current = "home";
+let lastY = 0;
+history.scrollRestoration = "manual";
 
-function show(screen, push = true) {
+function leavePage() {
+  pages[depth].y = window.scrollY;
+  if (current === "room") pages[depth].room = roomApi.save();
+}
+
+function useScan(next) {
+  const { image, boxes, selection, result } = state;
+  Object.assign(scan, { image, boxes, selection, result });
+  scan = next;
+  Object.assign(state, scan);
+  renderPicks();
+}
+
+function show(screen, push = true, { back, y = 0 } = {}) {
   if ((screen === "select" || screen === "result") && !state.image) screen = "home";
   if (screen === "result" && !state.result) screen = "select";
   if (screen === "room" && !state.roomResult) screen = "home";
+  if (push && screen !== current) {
+    leavePage();
+    pages.length = ++depth;
+    pages.push({});
+    history.pushState({ screen, depth }, "");
+  }
+  pages[depth].scan = scan;
   const update = () => {
     $$(".screen").forEach((s) => (s.hidden = s.dataset.screen !== screen));
+    $("#backBtn").hidden = !depth;
+    if (screen === "select") drawSelect();
     updateBadge();
-    window.scrollTo(0, 0);
+    window.scrollTo(0, y);
+    lastY = window.scrollY;
+    document.body.classList.remove("reading");
   };
-  const types = [ORDER[screen] < ORDER[current] ? "backward" : "forward"];
+  const types = [back ?? ORDER[screen] < ORDER[current] ? "backward" : "forward"];
   if (screen === current || !document.startViewTransition || reducedMotion.matches) update();
   else if (vtTypes) document.startViewTransition({ update, types });
   else document.startViewTransition(update); // older engines: plain cross-fade
   current = screen;
   if (screen === "home") drawHero();
-  if (push && history.state?.screen !== screen) history.pushState({ screen }, "");
 }
 
 function showLoading(image, sel) {
@@ -70,25 +100,36 @@ function showLoading(image, sel) {
   return () => run !== loadingRun || current !== "loading";
 }
 
+window.addEventListener("scroll", () => {
+  const y = Math.max(0, window.scrollY);
+  if (Math.abs(y - lastY) < 8) return;
+  const atEnd = y + window.innerHeight > document.documentElement.scrollHeight - 80;
+  document.body.classList.toggle("reading", y > lastY && y > 60 && !atEnd);
+  lastY = y;
+}, { passive: true });
+
 window.addEventListener("popstate", (e) => {
-  const screen = e.state?.screen || "home";
-  if (screen === "loading") history.back();
-  else show(screen, false);
+  leavePage();
+  const to = pages[e.state?.depth] ? e.state.depth : 0, back = to < depth, page = pages[to];
+  depth = to;
+  if (e.state?.screen === "loading") return back || to === pages.length - 1 ? history.back() : history.forward();
+  if (page.scan !== scan) {
+    useScan(page.scan);
+    if (state.result) renderResult();
+  }
+  if (page.room) roomApi.load(page.room);
+  show(to ? e.state.screen : "home", false, { back, y: page.y });
   if (current === "result") renderAge();
 });
 
 /* ───────────────────────── age ───────────────────────── */
 
 function setAge(m, save = true) {
+  tweenRun++;
   state.age = Math.max(0, Math.min(MAX_AGE, m));
   const st = stageFor(state.age);
-  for (const range of $$(".age-range")) {
-    range.value = state.age;
-    range.style.setProperty("--attr-min", range.min);
-    range.style.setProperty("--attr-max", range.max);
-    range.style.setProperty("--control-value", state.age);
-    range.setAttribute("aria-valuetext", formatAge(state.age));
-  }
+  moveSliders(state.age);
+  $$(".age-range").forEach((r) => r.setAttribute("aria-valuetext", formatAge(state.age)));
   $("#ageValue").textContent = formatAge(state.age);
   $("#ageChip").textContent = formatAge(state.age);
   $("#stageName").textContent = st.label;
@@ -98,33 +139,63 @@ function setAge(m, save = true) {
   if (current === "result") renderAge();
 }
 
-function drawHero(age = state.age) {
-  $(".hero-view").style.setProperty("--p", age / MAX_AGE);
-  if (heroPhoto) babyViewMock(heroPhoto, age, state.config.babyview, $("#heroBaby"));
+function moveSliders(value) {
+  for (const range of $$(".age-range")) {
+    range.value = value;
+    range.style.setProperty("--control-value", value);
+  }
 }
 
-function growHero() {
-  if (reducedMotion.matches) return drawHero();
-  const start = performance.now();
+function paintAge(value) {
+  moveSliders(value);
+  if (current === "home") drawHero(value);
+  if (current === "result") objBaby.renderCrop(objCrop.canvas, value, objCrop.degrees);
+}
+
+function slideAge(e) {
+  const value = Number(e.target.value), age = Math.round(value);
+  tweenRun++;
+  if (age !== state.age) setAge(age);
+  paintAge(value);
+}
+
+function stepAge(e) {
+  const by = { ArrowLeft: -1, ArrowDown: -1, ArrowRight: 1, ArrowUp: 1 }[e.key];
+  if (!by) return;
+  e.preventDefault();
+  setAge(state.age + by);
+}
+
+function drawHero(age = state.age) {
+  $(".hero-view").style.setProperty("--p", age / MAX_AGE);
+  heroFrames?.draw(age);
+}
+
+function tween(from, to, ms, paint) {
+  if (reducedMotion.matches) return paint(to);
+  const run = ++tweenRun, start = performance.now();
   const step = (now) => {
-    const t = Math.min(1, Math.max(0, now - start) / 1400);
-    drawHero(state.age * (1 - (1 - t) ** 3));
+    if (run !== tweenRun) return;
+    const t = Math.min(1, Math.max(0, now - start) / ms);
+    paint(from + (to - from) * (1 - (1 - t) ** 3));
     if (t < 1) requestAnimationFrame(step);
   };
-  requestAnimationFrame(step);
+  step(start);
+}
+
+function glideAge(by) {
+  const from = Number($("#ageRange").value);
+  setAge(state.age + by);
+  tween(from, state.age, 240, paintAge);
 }
 
 /* ───────────────────────── single object: image input ───────────────────────── */
 
 async function useImage(src, revoke = false) {
   try {
-    state.image = toCanvas(await loadImage(src), MAX_SIDE);
-    state.selection = null;
-    state.result = null;
-    state.boxes = [];
-    renderPicks();
+    const image = toCanvas(await loadImage(src), MAX_SIDE);
+    useScan({ image, boxes: [], selection: null, result: null });
     show("select");
-    drawSelect();
     runDetect();
   } catch (e) {
     toast(e.message);
@@ -152,14 +223,10 @@ async function runDetect() {
     const res = await api.detect(img);
     if (img !== state.image) return;
     setMock(res.mock);
-    state.boxes = res.boxes || [];
-    if (state.boxes.length) {
-      $("#selectHint").textContent = `找到 ${state.boxes.length} 個物件，點一個馬上分析。`;
-    } else {
-      $("#selectHint").textContent = state.mock
-        ? "點一下要分析的物件，圓圈範圍內的顏色會被分析。"
-        : "點一下照片裡的物件，馬上分析。";
-    }
+    state.boxes = mainFirst(res.boxes || []);
+    $("#selectHint").textContent = state.mock
+      ? "點一下要分析的物件，圓圈範圍內的顏色會被分析。"
+      : "點一下照片裡的物件，馬上分析。";
   } catch (e) {
     if (img === state.image) toast(e.message);
   } finally {
@@ -171,6 +238,23 @@ async function runDetect() {
       drawSelect();
     }
   }
+}
+
+function mainFirst(boxes) {
+  const weight = (b) => b.score * Math.sqrt(b.w * b.h);
+  return [...boxes].sort((a, b) => b.score - a.score).slice(0, MAX_PICKS).sort((a, b) => weight(b) - weight(a));
+}
+
+/** Where each numbered dot sits, in canvas pixels: the middle of its box, moved down when another dot is there. */
+function dotSpots(cv, r) {
+  const spots = [];
+  for (const b of state.boxes) {
+    const x = Math.max(r, Math.min(cv.width - r, (b.x + b.w / 2) * cv.width));
+    let y = (b.y + b.h / 2) * cv.height;
+    while (spots.some((s) => Math.hypot(s.x - x, s.y - y) < r * 2.4)) y += r;
+    spots.push({ x, y: Math.max(r, Math.min(cv.height - r, y)) });
+  }
+  return spots;
 }
 
 function roundRect(ctx, x, y, w, h, r) {
@@ -192,18 +276,20 @@ function dimAround(ctx, sel) {
 
 function renderPicks() {
   const ul = $("#objectPicks"), img = state.image;
+  $("#selectHint").hidden = state.boxes.length > 0;
   ul.innerHTML = "";
-  for (const b of state.boxes) {
+  state.boxes.forEach((b, i) => {
     const W = img.width, H = img.height, S = 144;
-    const side = Math.min(W, H, Math.max(b.w * W, b.h * H) * 1.15);
+    const side = Math.min(W, H, Math.sqrt(b.w * W * b.h * H) * 1.1);
     const x = Math.max(0, Math.min(W - side, (b.x + b.w / 2) * W - side / 2));
     const y = Math.max(0, Math.min(H - side, (b.y + b.h / 2) * H - side / 2));
     const cv = el("canvas", { width: S, height: S });
     cv.getContext("2d").drawImage(img, x, y, side, side, 0, 0, S, S);
-    const btn = el("button", { type: "button" }, cv, b.label || "物件");
+    const btn = el("button", { type: "button" }, cv, el("i", { "aria-hidden": "true" }, String(i + 1)), el("span", {}, b.label || "物件"));
     btn.addEventListener("click", () => pick(b));
-    ul.append(el("li", {}, btn));
-  }
+    ul.append(el("li", { style: `--i:${i}` }, btn));
+  });
+  ul.scrollLeft = 0;
 }
 
 function pick(b) {
@@ -229,13 +315,29 @@ function drawSelect() {
 
   if (sel && (sel.type === "box" || state.mock)) dimAround(ctx, sel);
 
-  ctx.lineWidth = 2.5 * u;
-  for (const b of state.boxes) {
-    const active = sel?.type === "box" && sel.x === b.x && sel.y === b.y;
-    ctx.strokeStyle = active ? MARK : "rgba(255,255,255,.9)";
-    roundRect(ctx, b.x * W, b.y * H, b.w * W, b.h * H, 4 * u);
+  if (sel?.type === "box") {
+    ctx.lineWidth = 2.5 * u;
+    ctx.strokeStyle = MARK;
+    roundRect(ctx, sel.x * W, sel.y * H, sel.w * W, sel.h * H, 4 * u);
     ctx.stroke();
   }
+
+  const r = DOT * cssPx(cv);
+  ctx.font = `700 ${r * 1.1}px system-ui, sans-serif`;
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  dotSpots(cv, r).forEach(({ x, y }, i) => {
+    const b = state.boxes[i], active = sel?.type === "box" && sel.x === b.x && sel.y === b.y;
+    ctx.beginPath();
+    ctx.arc(x, y, r, 0, Math.PI * 2);
+    ctx.fillStyle = active ? MARK : "#1D1B18";
+    ctx.fill();
+    ctx.lineWidth = r / 5;
+    ctx.strokeStyle = "#fff";
+    ctx.stroke();
+    ctx.fillStyle = "#fff";
+    ctx.fillText(String(i + 1), x, y + r * 0.05);
+  });
 
   if (sel?.type === "point") {
     const x = sel.x * W, y = sel.y * H;
@@ -262,6 +364,10 @@ function onSelectTap(e) {
   const rect = $("#selectCanvas").getBoundingClientRect();
   const x = (e.clientX - rect.left) / rect.width;
   const y = (e.clientY - rect.top) / rect.height;
+  const cv = $("#selectCanvas"), px = cssPx(cv);
+  const near = dotSpots(cv, DOT * px).map((s, i) => ({ i, d: Math.hypot(s.x - x * cv.width, s.y - y * cv.height) / px }))
+    .sort((a, b) => a.d - b.d)[0];
+  if (near?.d < 22) return pick(state.boxes[near.i]);
   const hit = state.boxes
     .filter((b) => x >= b.x && x <= b.x + b.w && y >= b.y && y <= b.y + b.h)
     .sort((a, b) => a.w * a.h - b.w * b.h)[0];
@@ -293,8 +399,9 @@ async function runAnalyze() {
     if (stale()) return;
     setMock(res.mock);
     state.result = res;
-    renderResult();
-    history.replaceState({ screen: "result" }, "");
+    await renderResult();
+    if (stale()) return;
+    history.replaceState({ screen: "result", depth }, "");
     show("result", false);
     revealResult($('[data-screen="result"]'));
     objBaby.sweep();
@@ -326,9 +433,9 @@ function renderResult() {
   renderColorStrip($("#colorStrip"), r.colors);
   renderFeatures(r);
   objCrop = cropObject();
-  drawOutline(objCrop);
   renderAge();
   recordsApi?.onResultRendered(r);
+  return drawOutline(objCrop);
 }
 
 function renderAge() {
@@ -552,14 +659,18 @@ async function init() {
   const saved = parseInt(storage.get(AGE_KEY), 10);
   setAge(Number.isFinite(saved) ? saved : 6, false);
   setScale(state.config.thresholds);
-  history.replaceState({ screen: "home" }, "");
+  history.replaceState({ screen: "home", depth }, "");
 
   objBaby = createBabyView($("#objBaby"), () => state.config);
-  initRoom({ state, show, showLoading, getConfig: () => state.config, setMock });
+  roomApi = initRoom({ state, show, showLoading, getConfig: () => state.config, setMock });
   recordsApi = initRecords({ state, show, getConfig: () => state.config });
 
-  $$(".age-range").forEach((r) => r.addEventListener("input", () => setAge(parseInt(r.value, 10))));
-  $$("[data-age-step]").forEach((b) => b.addEventListener("click", () => setAge(state.age + Number(b.dataset.ageStep))));
+  for (const range of $$(".age-range")) {
+    range.addEventListener("input", slideAge);
+    range.addEventListener("change", () => glideAge(0));
+    range.addEventListener("keydown", stepAge);
+  }
+  $$("[data-age-step]").forEach((b) => b.addEventListener("click", () => glideAge(Number(b.dataset.ageStep))));
   $("#fileCamera").addEventListener("change", onFile);
   $("#fileAlbum").addEventListener("change", onFile);
   $$("[data-sample]").forEach((b) => b.addEventListener("click", () => useImage(b.dataset.sample)));
@@ -572,12 +683,15 @@ async function init() {
   $$("#sizeControl button").forEach((b) => b.addEventListener("click", () => setSize(b)));
   $("#analyzeBtn").addEventListener("click", runAnalyze);
   $("#rescanBtn").addEventListener("click", () => $("#fileCamera").click());
+  $("#backBtn").addEventListener("click", () => history.back());
   $("#modeBadge").addEventListener("click", () =>
     toast("示範模式：連不到分析伺服器，物件切割與顏色分析改由瀏覽器估算，數值僅供介面展示。", 5000));
 
   loadImage("samples/colorful.jpg").then((img) => {
-    heroPhoto = toCanvas(img, 360);
-    growHero();
+    heroFrames = createBabyFrames(toCanvas(img, 360), state.config.babyview, $("#heroBaby"), 60);
+    const age = state.age;
+    drawHero(reducedMotion.matches ? age : 0);
+    return heroFrames.prepare().then(() => age === state.age && tween(0, age, 1400, drawHero));
   }).catch(() => {});
 
   const h = await api.health();

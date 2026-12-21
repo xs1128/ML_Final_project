@@ -28,11 +28,11 @@ export function revealResult(root) {
   const ages = root.querySelectorAll(".stage-strip li i");
   if (ages.length) animate(ages, { scaleX: [0, 1], duration: 620, delay: stagger(45, { start: 260 }), ease: "outQuart" });
   const dots = root.querySelectorAll(".cat-row li.on .cat-dot");
-  if (dots.length) animate(dots, { scale: [0, 1], duration: 520, delay: stagger(30, { start: 220 }), ease: "outBack(2)" });
+  if (dots.length) animate(dots, { scale: [.9, 1], opacity: [0, 1], duration: 300, delay: stagger(30, { start: 220 }), ease: "outExpo" });
   const level = root.querySelector(".result-hero .vis-level span");
   if (level) animate(level, { opacity: [0, 1], translateY: [18, 0], duration: 800, delay: 900, ease: "outExpo" });
   const tiles = root.querySelectorAll(".suggest-band .suggest-list li");
   if (tiles.length) animate(tiles, { opacity: [0, 1], translateY: [24, 0], duration: 700, delay: stagger(60, { start: 300 }), ease: "outExpo" });
   const dot = root.querySelector(".verdict .vis-dot");
-  if (dot) animate(dot, { scale: [0.2, 1], duration: 1000, delay: 80, ease: "outElastic(1, .5)" });
+  if (dot) animate(dot, { scale: [.9, 1], opacity: [0, 1], duration: 300, delay: 80, ease: "outExpo" });
 }
