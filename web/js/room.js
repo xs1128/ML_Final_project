@@ -222,13 +222,14 @@ export function initRoom({ state, show, showLoading, getConfig, setMock }) {
   function openSheet(o) {
     const cfg = getConfig(), stage = stageFor(cfg, state.age);
     box.className = `obj-sheet lvl-${o.visibility[stage.id]}`;
-    $(".obj-top", box).replaceChildren(...objectHead(o, stage));
-    $(".obj-body", box).replaceWith(objectBody(o, stage, cfg));
+    $(".obj-top", box).replaceChildren(...sheetHead(o, stage));
+    $(".obj-body", box).replaceWith(sheetBody(o, stage, cfg));
     if (box.open) return;
     sheet.open();
     const photo = $("#roomCanvas").getBoundingClientRect();
-    const covered = Math.min(photo.bottom - (window.innerHeight - box.offsetHeight), photo.top) + 12;
-    if (covered <= 12) return;
+    const hidden = photo.bottom + 12 - (window.innerHeight - box.offsetHeight);
+    const covered = Math.min(hidden, photo.top + o.bbox[1] * photo.height - 72); // the object stays below the top buttons
+    if (covered <= 0) return;
     restY = window.scrollY;
     glideTo(restY + covered);
   }
@@ -335,13 +336,13 @@ export function initRoom({ state, show, showLoading, getConfig, setMock }) {
     }
   }
 
-  function objectThumb(o) {
+  function objectThumb(o, N = 96) {
     const res = room.result, W = res.width, H = res.height;
     const [bx, by, bw, bh] = o.bbox;
     const size = Math.min(Math.max(bw * W, bh * H) * 1.15, Math.max(W, H));
     const cx = (bx + bw / 2) * W, cy = (by + bh / 2) * H;
     const sx = Math.max(0, Math.min(W - size, cx - size / 2)), sy = Math.max(0, Math.min(H - size, cy - size / 2));
-    const N = 96, cv = el("canvas", { width: N, height: N, class: "obj-thumb", "aria-hidden": "true" });
+    const cv = el("canvas", { width: N, height: N, class: "obj-thumb", "aria-hidden": "true" });
     const ctx = cv.getContext("2d");
     ctx.drawImage(room.work, sx, sy, size, size, 0, 0, N, N);
     const img = ctx.getImageData(0, 0, N, N), d = img.data;
@@ -369,6 +370,23 @@ export function initRoom({ state, show, showLoading, getConfig, setMock }) {
           ...o.colors.slice(0, 4).map((c) => el("i", { style: `background:${c.hex}` }))),
         o.source === "tap" && el("small", { class: "muted" }, "點選加入")),
     ];
+  }
+
+  function sheetHead(o, stage) {
+    return [
+      objectThumb(o, 264),
+      el("div", {},
+        el("small", {}, `${formatAge(state.age)}寶寶看「${o.label}」`),
+        el("strong", { class: "vis-level" }, el("i", { class: "vis-dot", "aria-hidden": "true" }), VIS[o.visibility[stage.id]].label)),
+    ];
+  }
+
+  function sheetBody(o, stage, cfg) {
+    return el("div", { class: "obj-body" },
+      el("p", {}, VIS[o.visibility[stage.id]].hint),
+      el("ul", { class: "sheet-colors" }, ...o.colors.filter((c) => c.ratio >= .05).map((c) =>
+        el("li", { style: `--c:${c.hex};--f:${c.ratio * 100}` }, el("b", {}, c.name), el("small", {}, `${Math.round(c.ratio * 100)}%`)))),
+      el("details", { class: "disclosure" }, el("summary", {}, "詳細數據"), ...objectBody(o, stage, cfg).childNodes));
   }
 
   function objectBody(o, stage, cfg) {
