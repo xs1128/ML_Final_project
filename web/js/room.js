@@ -15,70 +15,86 @@ const CATEGORIES = ["紅", "黃", "綠", "藍", "紫"];
 const CAT_HEX = { 紅: "#D7263D", 黃: "#F4C20D", 綠: "#2BA84A", 藍: "#1B6CA8", 紫: "#7A3CAA" };
 const hexToRgb = (hex) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
 
-export function initRoom({ state, show, getConfig, setMock }) {
+export function initRoom({ state, show, showLoading, getConfig, setMock }) {
   const room = { image: null, work: null, points: [], result: null, labels: null, selected: null, mode: "level" };
   const baby = createBabyView($("#roomBaby"), getConfig);
+  let roomRun = 0;
+  let taps = room.points;
 
   /* ───────── run analysis ───────── */
 
   async function start(src, revoke = false) {
+    const run = ++roomRun;
+    taps = room.points;
+    $("#roomStatus").hidden = true;
+    let image;
     try {
-      room.image = toCanvas(await loadImage(src), MAX_SIDE);
+      image = toCanvas(await loadImage(src), MAX_SIDE);
     } catch (e) {
       return toast(e.message);
     } finally {
       if (revoke) URL.revokeObjectURL(src);
     }
-    room.points = [];
-    room.selected = null;
+    if (run !== roomRun) return;
     setLoadingSteps(["偵測家具與玩具", "切出每件物品", "分析每件物品的顏色", "整理房間報告"]);
-    show("loading");
+    const stale = showLoading();
     const stop = runLoadingSteps();
     try {
-      const [res] = await Promise.all([api.room(room.image, state.age, room.points, getConfig()), wait(1200)]);
+      const [res] = await Promise.all([analyze(image, []), wait(1200)]);
+      if (stale()) return stop(false);
       stop();
-      await apply(res);
+      room.selected = null;
+      apply(res, image, []);
       history.replaceState({ screen: "room" }, "");
       show("room", false);
       revealResult($('[data-screen="room"]'));
     } catch (e) {
       stop(false);
+      if (stale()) return;
       history.back();
       toast(e.message || "分析失敗，請再試一次");
     }
   }
 
   /** Re-run with the current taps (stays on the room screen). */
-  async function rerun(message) {
+  async function rerun(points, message) {
+    const run = ++roomRun;
+    const image = room.image;
+    taps = points;
     const status = $("#roomStatus");
     status.textContent = message;
     status.hidden = false;
     try {
-      await apply(await api.room(room.image, state.age, room.points, getConfig()));
+      const res = await analyze(image, points);
+      if (run === roomRun) apply(res, image, points);
     } catch (e) {
-      room.points.pop();
+      if (run !== roomRun) return;
+      taps = room.points;
       toast(e.message);
     } finally {
-      status.hidden = true;
+      if (run === roomRun) status.hidden = true;
     }
   }
 
-  async function apply(res) {
-    room.result = res;
+  async function analyze(image, points) {
+    const res = await api.room(image, state.age, points, getConfig());
+    if (res.labels) return res; // demo mode hands over the label map directly
+    const W = res.width, H = res.height;
+    const mapImg = await loadImage(res.label_map);
+    const c = el("canvas", { width: W, height: H });
+    const ctx = c.getContext("2d", { willReadFrequently: true });
+    ctx.drawImage(mapImg, 0, 0);
+    const d = ctx.getImageData(0, 0, W, H).data;
+    res.labels = new Uint8Array(W * H);
+    for (let i = 0; i < res.labels.length; i++) res.labels[i] = d[i * 4];
+    return res;
+  }
+
+  function apply(res, image, points) {
+    Object.assign(room, { image, points, result: res, labels: res.labels });
     state.roomResult = res;
     setMock(!!res.mock);
     const W = res.width, H = res.height;
-    if (res.labels) {
-      room.labels = res.labels; // demo mode hands over the label map directly
-    } else {
-      const mapImg = await loadImage(res.label_map);
-      const c = el("canvas", { width: W, height: H });
-      const ctx = c.getContext("2d", { willReadFrequently: true });
-      ctx.drawImage(mapImg, 0, 0);
-      const d = ctx.getImageData(0, 0, W, H).data;
-      room.labels = new Uint8Array(W * H);
-      for (let i = 0; i < room.labels.length; i++) room.labels[i] = d[i * 4];
-    }
     room.work = el("canvas", { width: W, height: H });
     room.work.getContext("2d").drawImage(room.image, 0, 0, W, H);
     if (room.selected && !res.objects.some((o) => o.id === room.selected)) room.selected = null;
@@ -168,8 +184,7 @@ export function initRoom({ state, show, getConfig, setMock }) {
     if (id) {
       select(id === room.selected ? null : id, true);
     } else {
-      room.points.push([x, y]);
-      rerun("切出你點選的物件…");
+      rerun([...taps, [x, y]], "切出你點選的物件…");
     }
   }
 
@@ -477,10 +492,7 @@ export function initRoom({ state, show, getConfig, setMock }) {
   $$("[data-room-sample]").forEach((b) => b.addEventListener("click", () => start(b.dataset.roomSample)));
   $("#roomCanvas").addEventListener("click", onTap);
   $("#roomRescan").addEventListener("click", () => $("#roomCamera").click());
-  $("#roomClearPoints").addEventListener("click", () => {
-    room.points = [];
-    rerun("重新分析…");
-  });
+  $("#roomClearPoints").addEventListener("click", () => rerun([], "重新分析…"));
   $$("#roomMode button").forEach((b) => b.addEventListener("click", () => {
     room.mode = b.dataset.mode;
     $$("#roomMode button").forEach((x) => x.setAttribute("aria-checked", String(x === b)));

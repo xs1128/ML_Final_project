@@ -31,7 +31,7 @@ const state = {
 const stageFor = (age) => stageForCfg(state.config, age);
 let objBaby;
 let recordsApi;
-let analyzeRun = 0;
+let loadingRun = 0;
 
 /* ───────────────────────── navigation ───────────────────────── */
 
@@ -55,6 +55,12 @@ function show(screen, push = true) {
   else document.startViewTransition(update); // older engines: plain cross-fade
   current = screen;
   if (push && history.state?.screen !== screen) history.pushState({ screen }, "");
+}
+
+function showLoading() {
+  show("loading");
+  const run = ++loadingRun;
+  return () => run !== loadingRun || current !== "loading";
 }
 
 window.addEventListener("popstate", (e) => {
@@ -232,20 +238,19 @@ function setSize(btn) {
 
 async function runAnalyze() {
   setLoadingSteps(["切出物件", "計算色彩特徵", "判斷明顯程度"]);
-  show("loading");
+  const stale = showLoading();
   const stop = runLoadingSteps();
-  const run = ++analyzeRun;
-  const stale = () => run !== analyzeRun || history.state?.screen !== "loading";
   try {
     const [res] = await Promise.all([
       api.analyze(state.image, state.selection, state.age, state.config),
       wait(1500),
     ]);
     if (stale()) return stop(false);
-    setMock(res.mock);
-    state.result = res;
     stop();
     await wait(200);
+    if (stale()) return;
+    setMock(res.mock);
+    state.result = res;
     renderResult();
     history.replaceState({ screen: "result" }, "");
     show("result", false);
@@ -495,7 +500,7 @@ async function init() {
   history.replaceState({ screen: "home" }, "");
 
   objBaby = createBabyView($("#objBaby"), () => state.config);
-  initRoom({ state, show, getConfig: () => state.config, setMock });
+  initRoom({ state, show, showLoading, getConfig: () => state.config, setMock });
   recordsApi = initRecords({ state, show, getConfig: () => state.config });
 
   $("#ageRange").addEventListener("input", (e) => setAge(parseInt(e.target.value, 10)));
