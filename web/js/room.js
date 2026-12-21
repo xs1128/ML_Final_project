@@ -4,10 +4,10 @@
 
 import * as api from "./api.js";
 import { createBabyView } from "./babyview.js";
-import { revealResult } from "./motion.js";
+import { createOverlay, reducedMotion, revealResult } from "./motion.js";
 import {
   $, $$, el, cssPx, VIS, LEVEL_COLORS, MARK, CHROMA_TAG, formatAge, stageFor, toast, findingItem, renderStageStrip,
-  renderColorList, renderSuggestionList, setLoadingSteps, runLoadingSteps, loadImage, toCanvas, wait,
+  renderColorList, renderSuggestionList, setLoadingSteps, runLoadingSteps, loadImage, loadLabels, findOutline, toCanvas, wait,
 } from "./ui.js";
 
 const MAX_SIDE = 1600;
@@ -20,6 +20,9 @@ export function initRoom({ state, show, showLoading, getConfig, setMock }) {
   const baby = createBabyView($("#roomBaby"), getConfig);
   let roomRun = 0;
   let taps = room.points;
+  const box = $("#objSheet");
+  const oneColumn = matchMedia("(max-width: 959px)");
+  let restY = null; // where the page was before it made room for the sheet
 
   /* ───────── run analysis ───────── */
 
@@ -79,14 +82,7 @@ export function initRoom({ state, show, showLoading, getConfig, setMock }) {
   async function analyze(image, points) {
     const res = await api.room(image, state.age, points, getConfig());
     if (res.labels) return res; // demo mode hands over the label map directly
-    const W = res.width, H = res.height;
-    const mapImg = await loadImage(res.label_map);
-    const c = el("canvas", { width: W, height: H });
-    const ctx = c.getContext("2d", { willReadFrequently: true });
-    ctx.drawImage(mapImg, 0, 0);
-    const d = ctx.getImageData(0, 0, W, H).data;
-    res.labels = new Uint8Array(W * H);
-    for (let i = 0; i < res.labels.length; i++) res.labels[i] = d[i * 4];
+    ({ data: res.labels } = await loadLabels(res.label_map));
     return res;
   }
 
@@ -97,28 +93,16 @@ export function initRoom({ state, show, showLoading, getConfig, setMock }) {
     const W = res.width, H = res.height;
     room.work = el("canvas", { width: W, height: H });
     room.work.getContext("2d").drawImage(room.image, 0, 0, W, H);
-    if (room.selected && !res.objects.some((o) => o.id === room.selected)) room.selected = null;
+    if (room.selected && !res.objects.some((o) => o.id === room.selected)) {
+      room.selected = null;
+      sheet.shut();
+    }
     render();
   }
 
   /* ───────── overlay ───────── */
 
   const outlines = new WeakMap(); // label map -> its outline, so a tap does not search every pixel again
-
-  function findOutline(L, W, H, R) {
-    const out = new Uint8Array(W * H);
-    for (let y = 0, i = 0; y < H; y++) {
-      for (let x = 0; x < W; x++, i++) {
-        const id = L[i];
-        if (!id) continue;
-        for (let k = 1; k <= R && !out[i]; k++) {
-          if ((x + k < W && L[i + k] !== id) || (x >= k && L[i - k] !== id)
-            || (y + k < H && L[i + k * W] !== id) || (y >= k && L[i - k * W] !== id)) out[i] = 1;
-        }
-      }
-    }
-    return out;
-  }
 
   function drawOverlay() {
     const res = room.result, W = res.width, H = res.height, L = room.labels;
@@ -183,14 +167,19 @@ export function initRoom({ state, show, showLoading, getConfig, setMock }) {
     }
   }
 
-  function onTap(e) {
-    if (!room.result) return;
-    const cv = $("#roomCanvas"), rect = cv.getBoundingClientRect();
+  function spotAt(e) {
+    const rect = $("#roomCanvas").getBoundingClientRect();
     const x = (e.clientX - rect.left) / rect.width, y = (e.clientY - rect.top) / rect.height;
     const W = room.result.width, H = room.result.height;
-    const id = room.labels[Math.min(H - 1, Math.floor(y * H)) * W + Math.min(W - 1, Math.floor(x * W))];
+    const inside = x >= 0 && x < 1 && y >= 0 && y < 1;
+    return { x, y, id: inside ? room.labels[Math.floor(y * H) * W + Math.floor(x * W)] : 0 };
+  }
+
+  function onTap(e) {
+    if (!room.result) return;
+    const { x, y, id } = spotAt(e);
     if (id) {
-      select(id === room.selected ? null : id, true);
+      select(id === room.selected && !oneColumn.matches ? null : id, true);
     } else {
       rerun([...taps, [x, y]], "切出你點選的物件…");
     }
@@ -202,11 +191,72 @@ export function initRoom({ state, show, showLoading, getConfig, setMock }) {
     $$("#roomObjects details").forEach((d) => {
       const mine = Number(d.dataset.id) === id;
       d.classList.toggle("selected", mine);
-      if (mine && fromCanvas) {
+      if (mine && fromCanvas && !oneColumn.matches) {
         d.open = true;
         d.scrollIntoView({ behavior: "smooth", block: "nearest" });
       }
     });
+    if (id && fromCanvas && oneColumn.matches) openSheet(room.result.objects.find((o) => o.id === id));
+  }
+
+  /* ───────── object sheet (one-column screens) ───────── */
+
+  const glideTo = (top) => window.scrollTo({ top, behavior: reducedMotion.matches ? "instant" : "smooth" });
+
+  function settle() {
+    select(null);
+    if (restY !== null) glideTo(restY);
+    restY = null;
+  }
+
+  const sheet = createOverlay(box, { translate: "0 100%" }, {
+    ms: 320,
+    onLeave: settle,
+    onOutside(e) {
+      const { id } = spotAt(e);
+      if (id && id !== room.selected) select(id, true);
+      else sheet.close();
+    },
+  });
+
+  function openSheet(o) {
+    const cfg = getConfig(), stage = stageFor(cfg, state.age);
+    box.className = `obj-sheet lvl-${o.visibility[stage.id]}`;
+    $(".obj-top", box).replaceChildren(...objectHead(o, stage));
+    $(".obj-body", box).replaceWith(objectBody(o, stage, cfg));
+    if (box.open) return;
+    sheet.open();
+    const photo = $("#roomCanvas").getBoundingClientRect();
+    const covered = Math.min(photo.bottom - (window.innerHeight - box.offsetHeight), photo.top) + 12;
+    if (covered <= 12) return;
+    restY = window.scrollY;
+    glideTo(restY + covered);
+  }
+
+  function initSheet() {
+    let drag = null;
+    const grip = $(".obj-top", box);
+    grip.addEventListener("pointerdown", (e) => {
+      if (drag) return;
+      drag = { y: e.clientY, at: e.timeStamp, by: 0 };
+      grip.setPointerCapture(e.pointerId);
+      box.style.transition = "none";
+    });
+    grip.addEventListener("pointermove", (e) => {
+      if (!drag) return;
+      drag.by = Math.max(0, e.clientY - drag.y);
+      box.style.translate = `0 ${drag.by}px`;
+    });
+    const drop = (e) => {
+      if (!drag) return;
+      const flick = drag.by > 24 && drag.by / (e.timeStamp - drag.at) > .4;
+      box.style.transition = "";
+      if (drag.by > 100 || flick) sheet.close();
+      else box.style.translate = "";
+      drag = null;
+    };
+    grip.addEventListener("pointerup", drop);
+    grip.addEventListener("pointercancel", drop);
   }
 
   /* ───────── report ───────── */
@@ -308,31 +358,38 @@ export function initRoom({ state, show, showLoading, getConfig, setMock }) {
     return cv;
   }
 
+  function objectHead(o, stage) {
+    return [
+      el("span", { class: "obj-num" }, String(o.id)),
+      objectThumb(o),
+      el("div", { class: "obj-head" },
+        el("b", {}, o.label),
+        el("span", { class: "obj-level" }, el("i", { class: "vis-dot", "aria-hidden": "true" }), VIS[o.visibility[stage.id]].label),
+        el("span", { class: "obj-swatches", "aria-hidden": "true" },
+          ...o.colors.slice(0, 4).map((c) => el("i", { style: `background:${c.hex}` }))),
+        o.source === "tap" && el("small", { class: "muted" }, "點選加入")),
+    ];
+  }
+
+  function objectBody(o, stage, cfg) {
+    const rules = cfg.rules.filter((r) => r.stage === stage.id && o.conditions.includes(r.condition));
+    const colors = el("ul", { class: "color-list" });
+    renderColorList(colors, o.colors, state.age);
+    const f = o.features;
+    return el("div", { class: "obj-body" },
+      colors,
+      rules.length ? el("ul", { class: "findings" }, ...rules.map(findingItem)) : null,
+      el("p", { class: "muted small" },
+        `主要彩度 ${f.chroma_main.toFixed(1)}・與周圍色差 ΔE00 ${f.object_bg_delta_e.toFixed(1)}・亮度對比 ${f.contrast_ratio.toFixed(2)}:1・佔畫面 ${Math.round(f.area_ratio * 100)}%`));
+  }
+
   function renderObjects(objs, stage, cfg) {
     const ul = $("#roomObjects");
     ul.innerHTML = "";
     $("#roomObjTitle").textContent = `物件（${objs.length}）`;
     for (const o of objs) {
-      const lvl = o.visibility[stage.id];
-      const rules = cfg.rules.filter((r) => r.stage === stage.id && o.conditions.includes(r.condition));
-      const colors = el("ul", { class: "color-list" });
-      renderColorList(colors, o.colors, state.age);
-      const f = o.features;
-      const det = el("details", { class: `obj lvl-${lvl}`, "data-id": String(o.id) },
-        el("summary", {},
-          el("span", { class: "obj-num" }, String(o.id)),
-          objectThumb(o),
-          el("div", { class: "obj-head" },
-            el("b", {}, o.label),
-            el("span", { class: "obj-level" }, el("i", { class: "vis-dot", "aria-hidden": "true" }), VIS[lvl].label),
-            el("span", { class: "obj-swatches", "aria-hidden": "true" },
-              ...o.colors.slice(0, 4).map((c) => el("i", { style: `background:${c.hex}` }))),
-            o.source === "tap" && el("small", { class: "muted" }, "點選加入"))),
-        el("div", { class: "obj-body" },
-          colors,
-          rules.length ? el("ul", { class: "findings" }, ...rules.map(findingItem)) : null,
-          el("p", { class: "muted small" },
-            `主要彩度 ${f.chroma_main.toFixed(1)}・與周圍色差 ΔE00 ${f.object_bg_delta_e.toFixed(1)}・亮度對比 ${f.contrast_ratio.toFixed(2)}:1・佔畫面 ${Math.round(f.area_ratio * 100)}%`)));
+      const det = el("details", { class: `obj lvl-${o.visibility[stage.id]}`, "data-id": String(o.id) },
+        el("summary", {}, ...objectHead(o, stage)), objectBody(o, stage, cfg));
       det.addEventListener("toggle", () => {
         if (det.open) select(o.id);
         else if (room.selected === o.id) select(null);
@@ -342,6 +399,7 @@ export function initRoom({ state, show, showLoading, getConfig, setMock }) {
   }
 
   function render() {
+    room.age = state.age;
     const res = room.result, cfg = getConfig(), stage = stageFor(cfg, state.age), r = res.room;
     const lvl = r.visibility[stage.id];
     $("#roomSummary").className = `panel verdict lvl-${lvl}`;
@@ -461,7 +519,7 @@ export function initRoom({ state, show, showLoading, getConfig, setMock }) {
       const b = el("button", { class: "obj-chip", type: "button" }, `#${o.id} ${o.label}`);
       b.addEventListener("click", () => {
         select(o.id, true);
-        $("#roomCanvas").scrollIntoView({ behavior: "smooth", block: "center" });
+        if (!oneColumn.matches) $("#roomCanvas").scrollIntoView({ behavior: "smooth", block: "center" });
       });
       return b;
     });
@@ -486,6 +544,7 @@ export function initRoom({ state, show, showLoading, getConfig, setMock }) {
 
   /* ───────── wiring ───────── */
 
+  initSheet();
   refreshAdviceInfo();
   $("#adviceBtn").addEventListener("click", runAdvice);
 
@@ -509,10 +568,20 @@ export function initRoom({ state, show, showLoading, getConfig, setMock }) {
     drawOverlay();
   }));
 
+  let ageTimer;
+
   return {
-    save: () => ({ ...room }),
+    ageChanged() {
+      clearTimeout(ageTimer);
+      ageTimer = setTimeout(render, 150);
+    },
+    save() {
+      restY = room.selected = null;
+      sheet.shut();
+      return { ...room };
+    },
     load(saved) {
-      if (saved.result === room.result) return;
+      if (saved.result === room.result && room.age === state.age) return;
       Object.assign(room, saved);
       state.roomResult = room.result;
       render();

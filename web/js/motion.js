@@ -37,6 +37,7 @@ export function revealResult(root) {
   if (dot) animate(dot, { scale: [.9, 1], opacity: [0, 1], duration: 300, delay: 80, ease: "outExpo" });
 }
 
+const SLIDE = "cubic-bezier(.32, .72, 0, 1)";
 const folds = new WeakMap();
 
 function fold(box, summary) {
@@ -57,7 +58,7 @@ function fold(box, summary) {
   const shut = next.open ? start
     : summary.getBoundingClientRect().bottom - top + parseFloat(css.paddingBottom) + parseFloat(css.borderBottomWidth);
   const order = (a, b) => (next.open ? [a, b] : [b, a]);
-  const timing = { duration: next.open ? 320 : 240, easing: "cubic-bezier(.32, .72, 0, 1)", fill: "both" };
+  const timing = { duration: next.open ? 320 : 240, easing: SLIDE, fill: "both" };
   next.runs = [
     box.animate({ height: order(`${shut}px`, `${full}px`) }, timing),
     ...[...box.children].slice(1).map((part) => part.animate({ opacity: order(0, 1), translate: order("0 -8px", "0 0") }, timing)),
@@ -79,4 +80,49 @@ export function initFolds() {
     e.preventDefault();
     fold(summary.parentElement, summary);
   });
+}
+
+/** A modal dialog that moves in from `away` and back out, also where the browser cannot animate a closing dialog. */
+export function createOverlay(box, away, { ms, onLeave = () => {}, onOutside }) {
+  let leaving = null;
+  // a real element catches the taps outside, so nothing depends on how a browser reports taps on ::backdrop
+  const veil = document.createElement("div");
+  veil.className = "veil";
+  box.prepend(veil);
+  box.tabIndex = -1;
+
+  const here = () => {
+    const css = getComputedStyle(box);
+    return Object.fromEntries(Object.keys(away).map((k) => [k, css[k]]));
+  };
+
+  function open() {
+    box.showModal();
+    box.focus(); // not the X, which would show a focus ring
+    if (!reducedMotion.matches) box.animate([away, here()], { duration: ms, easing: SLIDE });
+  }
+
+  function shut() {
+    box.close();
+    box.style.translate = "";
+    leaving?.cancel();
+    leaving = null;
+  }
+
+  function close() {
+    if (leaving || !box.open) return;
+    onLeave();
+    if (reducedMotion.matches) return shut();
+    leaving = box.animate([here(), away], { duration: ms * .75, easing: SLIDE, fill: "forwards" });
+    leaving.onfinish = shut;
+  }
+
+  box.addEventListener("cancel", () => leaving || onLeave());
+  veil.addEventListener("click", (e) => {
+    const r = box.getBoundingClientRect();
+    const inside = e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom;
+    if (!leaving && !inside) (onOutside || close)(e);
+  });
+  box.querySelector("[data-close]").addEventListener("click", close);
+  return { open, close, shut };
 }

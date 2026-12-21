@@ -4,7 +4,7 @@ import { initRoom } from "./room.js";
 import { initRecords } from "./records-ui.js";
 import { initHero, setScale } from "./hero.js";
 import { initAbout } from "./about.js";
-import { initFolds, loadAnime, reducedMotion, revealResult } from "./motion.js";
+import { createOverlay, initFolds, loadAnime, reducedMotion, revealResult } from "./motion.js";
 import {
   $, $$, MAX_AGE, VIS, MARK, cssPx, el, formatAge, stageFor as stageForCfg, toast, storage, wait, loadImage, toCanvas, findingItem,
   renderStageStrip, renderColorList, renderSuggestionList, fillList, setLoadingSteps, runLoadingSteps,
@@ -137,6 +137,7 @@ function setAge(m, save = true) {
   if (save) storage.set(AGE_KEY, String(state.age));
   if (current === "home") drawHero();
   if (current === "result") renderAge();
+  if (current === "room") roomApi.ageChanged();
 }
 
 function moveSliders(value) {
@@ -646,6 +647,17 @@ async function loadConfig(tries = 3) {
   return null;
 }
 
+function initAgePop() {
+  const box = $("#agePop"), chip = $("#ageChip");
+  const pop = createOverlay(box, { opacity: 0, scale: .94 }, { ms: 200 });
+  chip.addEventListener("click", () => {
+    const at = chip.getBoundingClientRect();
+    box.style.top = `${at.bottom + 10}px`;
+    box.style.right = `${document.documentElement.clientWidth - at.right}px`;
+    pop.open();
+  });
+}
+
 async function init() {
   loadAnime();
   initFolds();
@@ -666,6 +678,7 @@ async function init() {
   roomApi = initRoom({ state, show, showLoading, getConfig: () => state.config, setMock });
   recordsApi = initRecords({ state, show, getConfig: () => state.config });
 
+  initAgePop();
   for (const range of $$(".age-range")) {
     range.addEventListener("input", slideAge);
     range.addEventListener("change", () => glideAge(0));

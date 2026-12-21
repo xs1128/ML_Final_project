@@ -148,3 +148,32 @@ export function runLoadingSteps() {
     if (ok) steps.forEach((li) => { li.classList.remove("active"); li.classList.add("done"); });
   };
 }
+
+/** Read a label map (pixel value = object number, 0 = none). */
+export async function loadLabels(src) {
+  const img = await loadImage(src), W = img.naturalWidth, H = img.naturalHeight;
+  const ctx = el("canvas", { width: W, height: H }).getContext("2d", { willReadFrequently: true });
+  ctx.drawImage(img, 0, 0);
+  const d = ctx.getImageData(0, 0, W, H).data, data = new Uint8Array(W * H);
+  for (let i = 0; i < data.length; i++) data[i] = d[i * 4];
+  return { data, W, H };
+}
+
+/** Mark the edge pixels (R thick) of every object; specks and pinholes smaller than G are left out. */
+export function findOutline(L, W, H, R) {
+  const out = new Uint8Array(W * H), G = R * 4;
+  for (let y = 0, i = 0; y < H; y++) {
+    for (let x = 0; x < W; x++, i++) {
+      const id = L[i];
+      if (!id) continue;
+      const edge = (step, ahead, behind) => {
+        if (ahead < G || L[i + step * G] === id || (behind >= G && L[i - step * G] !== id)) return false;
+        for (let k = 1; k <= R; k++) if (L[i + step * k] !== id) return true;
+        return false;
+      };
+      const r = W - 1 - x, b = H - 1 - y;
+      if (edge(1, r, x) || edge(-1, x, r) || edge(W, b, y) || edge(-W, y, b)) out[i] = 1;
+    }
+  }
+  return out;
+}

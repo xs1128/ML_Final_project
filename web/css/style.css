@@ -361,6 +361,13 @@ body { overflow-x: clip; }
   border-radius: 50%; border: 0; background: #fff; box-shadow: 0 2px 8px rgb(0 0 0 / .28);
 }
 .age-range:focus-visible { outline: 3px solid var(--focus); outline-offset: 4px; }
+/* the same slider under the age button on the other pages */
+.age-pop {
+  position: fixed; inset: auto; width: min(230px, 100vw - 2 * var(--gutter)); margin: 0; padding: 0 16px;
+  border: 1px solid var(--line); border-radius: 999px; background: var(--surface); color: var(--ink);
+  box-shadow: 0 20px 50px -16px rgb(0 0 0 / .55); transform-origin: calc(100% - 22px) 0;
+}
+.age-pop .age-range { --slider-track-size: 4px; --slider-thumb-size: 20px; }
 .stage-summary {
   margin: 14px 0 0; padding: 2px 0 2px 14px; border-left: 3px solid var(--accent);
   font-size: .95rem; color: var(--ink-2);
@@ -1547,6 +1554,25 @@ body { overflow-x: clip; }
 .obj-body { padding: 0 14px 14px; }
 .obj-body .findings { margin-top: 10px; }
 .obj-body .finding { background: none; }
+
+/* one-column screens: a tapped object opens here, under its photo */
+.obj-sheet {
+  position: fixed; inset: auto 0 0; z-index: 30; width: 100%; max-width: 560px; height: max(46svh, 290px); max-height: 85svh; margin: 0 auto; padding: 0;
+  flex-direction: column; border: solid var(--line); border-width: 1px 0 0; border-radius: 20px 20px 0 0;
+  background: var(--surface); color: var(--ink); box-shadow: 0 -20px 50px -20px rgb(0 0 0 / .5);
+}
+.obj-sheet[open] { display: flex; }
+.obj-sheet::backdrop, .age-pop::backdrop { background: none; }
+.obj-sheet, .age-pop { outline: none; }
+.veil { position: fixed; inset: 0; z-index: -1; cursor: pointer; touch-action: none; -webkit-tap-highlight-color: transparent; }
+@media (prefers-reduced-motion: no-preference) { .obj-sheet { transition: translate .24s cubic-bezier(.32, .72, 0, 1); } }
+.obj-top {
+  position: relative; flex: none; display: grid; grid-template-columns: 28px 56px minmax(0, 1fr); gap: 12px; align-items: center;
+  padding: 24px 72px 12px var(--gutter); cursor: grab; touch-action: none; user-select: none; -webkit-user-select: none;
+}
+.obj-top::before { content: ""; position: absolute; top: 8px; left: 50%; width: 36px; height: 4px; translate: -50% 0; border-radius: 2px; background: var(--line); }
+.obj-sheet .sheet-x { position: absolute; top: 20px; right: var(--gutter); }
+.obj-sheet .obj-body { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 0 var(--gutter) calc(20px + env(safe-area-inset-bottom)); }
 
 /* ───────────────────────── AI advice ───────────────────────── */
 .advice-btn { width: 100%; margin-top: 4px; }
