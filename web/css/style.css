@@ -115,6 +115,26 @@ canvas, img { display: block; max-width: 100%; }
 @media (hover: hover) { .brand:hover .mark { rotate: 90deg; } }
 #backBtn { width: 44px; height: 44px; }
 #backBtn + .brand { margin-right: auto; }
+/* toy or room: the switch on the home page */
+body:has(.screen-home:not([hidden])) .topbar-inner { display: grid; grid-template-columns: minmax(max-content, 1fr) auto minmax(max-content, 1fr); }
+@media (max-width: 859px) { .brand-sub { display: none; } }
+@media (max-width: 299px) { body:has(.screen-home:not([hidden])) .topbar-inner { grid-template-columns: auto 1fr min-content; justify-items: center; } }
+.mode { position: relative; display: grid; grid-template-columns: 1fr 1fr; padding: 3px; border-radius: 999px; background: color-mix(in srgb, var(--ink) 9%, transparent); }
+.mode::before { content: ""; position: absolute; inset: 3px 50% 3px 3px; border-radius: 999px; background: var(--ink); }
+.mode:has([value="room"]:checked)::before { translate: 100% 0; }
+.mode label {
+  position: relative; display: grid; place-items: center; min-height: 38px; padding: 0 clamp(8px, 3vw, 16px); border-radius: 999px;
+  font-size: .92rem; font-weight: 700; white-space: nowrap; color: var(--ink-2); cursor: pointer;
+}
+.mode label:has(:checked) { color: var(--paper); }
+.mode label:has(:focus-visible) { outline: 3px solid var(--focus); outline-offset: 2px; }
+.mode input { position: absolute; inset: 0; margin: 0; opacity: 0; cursor: pointer; }
+.mode-word { display: inline-block; }
+body:has(.screen-home[hidden]) .mode { display: none; }
+@media (prefers-reduced-motion: no-preference) {
+  .mode::before { transition: translate .25s cubic-bezier(.32, .72, 0, 1); }
+  .mode label { transition: color .2s; }
+}
 .topbar-right { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px; }
 .chip, .badge {
   min-height: 44px; padding: 4px 14px; border-radius: 999px; font-size: .86rem; white-space: nowrap; cursor: pointer;
@@ -249,8 +269,11 @@ body { overflow-x: clip; }
   position: absolute; right: 0; bottom: 0; width: calc(var(--d) * .5); height: calc(var(--d) * .5);
   box-shadow: 0 0 0 5px var(--paper);
 }
-.lens { display: block; height: 100%; overflow: hidden; border-radius: 50%; background: var(--surface-2); }
-.lens > * { width: 100%; height: 100%; object-fit: cover; object-position: 0 50%; scale: 1.3; transform-origin: 26% 82%; }
+.lens { display: block; isolation: isolate; height: 100%; overflow: hidden; border-radius: 50%; background: var(--surface-2); }
+/* close to one toy, or far enough back to see them all */
+.lens > * { width: auto; max-width: none; height: 100%; aspect-ratio: 4 / 3; transform-origin: 0 0; translate: -5.85% -24.6%; scale: 1.3; }
+body:has(#homeMode [value="room"]:checked) .lens > * { translate: -14% 0; scale: 1; }
+@media (prefers-reduced-motion: no-preference) { .lens > * { transition: translate .5s cubic-bezier(.32, .72, 0, 1), scale .5s cubic-bezier(.32, .72, 0, 1); } }
 .eye b {
   position: absolute; bottom: -14px; left: 50%; translate: -50%; padding: 2px 12px; border-radius: 999px;
   font-size: .8rem; white-space: nowrap; background: var(--ink); color: var(--paper);
@@ -432,7 +455,7 @@ body { overflow-x: clip; }
   }
   .home-intro h1 { font-size: min(2.7rem, (100vw - 2 * var(--gutter)) / 8.3, 5.6svh); line-height: 1.25; }
   .age-control { margin-top: 4px; }
-  .age-block .panel-head, .stage-summary, .hero-chip small,
+  .age-block .panel-head, .stage-summary, .hero-chip small, .room-band,
   .swatch-band, .swatch-band + .swatch-text, .how-steps small, .how-steps li::before, .why-list p { display: none; }
 }
 

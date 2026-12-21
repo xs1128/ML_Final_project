@@ -207,12 +207,21 @@ async function useImage(src, revoke = false) {
   }
 }
 
+const roomMode = () => current === "home" && $("#homeMode [value=room]").checked;
+const openPhoto = (...photo) => (roomMode() ? roomApi.start : useImage)(...photo);
+
+function setHomeMode() {
+  const mode = roomMode() ? "room" : "toy";
+  $$("[data-toy]").forEach((n) => (n.textContent = n.dataset[mode]));
+  if (!reducedMotion.matches) $(".mode-word").animate({ opacity: [0, 1], translate: ["0 .3em", "0 0"] }, { duration: 240, easing: "ease-out" });
+}
+
 function onFile(e) {
   const f = e.target.files?.[0];
   e.target.value = "";
   if (!f) return;
   if (!f.type.startsWith("image/")) return toast("請選擇照片檔");
-  useImage(URL.createObjectURL(f), true);
+  openPhoto(URL.createObjectURL(f), true);
 }
 
 /* ───────────────────────── single object: select screen ───────────────────────── */
@@ -731,9 +740,10 @@ async function init() {
     range.addEventListener("keydown", stepAge);
   }
   $$("[data-age-step]").forEach((b) => b.addEventListener("click", () => glideAge(Number(b.dataset.ageStep))));
+  $("#homeMode").addEventListener("change", setHomeMode);
   $("#fileCamera").addEventListener("change", onFile);
   $("#fileAlbum").addEventListener("change", onFile);
-  $$("[data-sample]").forEach((b) => b.addEventListener("click", () => useImage(b.dataset.sample)));
+  $$("[data-sample]").forEach((b) => b.addEventListener("click", () => openPhoto(b.dataset.sample)));
   $$("[data-go]").forEach((b) => b.addEventListener("click", () => {
     if (b.dataset.go === "records") recordsApi?.openRecords();
     else show(b.dataset.go);

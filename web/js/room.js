@@ -571,6 +571,7 @@ export function initRoom({ state, show, showLoading, getConfig, setMock }) {
   let ageTimer;
 
   return {
+    start,
     ageChanged() {
       clearTimeout(ageTimer);
       ageTimer = setTimeout(render, 150);
