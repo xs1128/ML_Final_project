@@ -7,6 +7,8 @@
 // ── API contract (app/main.py; /api/babyview not implemented yet) ────────
 // POST /api/detect     form: image(jpeg)
 //   → { boxes: [{ x, y, w, h, label, score }] }            (x,y,w,h normalised 0–1)
+// POST /api/outlines   form: image(jpeg), boxes(JSON, from /api/detect)
+//   → { label_map: "data:image/png;base64,…" }             (pixel value = position in boxes from 1, 0 = none)
 // POST /api/analyze    form: image(jpeg), age_months(int), selection(JSON)
 //   selection = { type: "point", x, y } | { type: "box", x, y, w, h }
 //   → { conditions: ["low_chroma", "blue", ...],      // keys of stages.json "conditions"
@@ -85,6 +87,18 @@ export async function detect(canvas) {
   } catch (e) {
     if (e instanceof NotImplemented) return { boxes: [], mock: true };
     throw e;
+  }
+}
+
+/** The cut-out shapes of detected boxes, or null when the server cannot make them. */
+export async function outlines(canvas, boxes) {
+  const form = new FormData();
+  form.append("image", await canvasToBlob(canvas), "photo.jpg");
+  form.append("boxes", JSON.stringify(boxes));
+  try {
+    return await (await post("/api/outlines", form)).json();
+  } catch {
+    return null;
   }
 }
 

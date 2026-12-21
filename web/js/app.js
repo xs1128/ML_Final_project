@@ -6,7 +6,7 @@ import { initHero, setScale } from "./hero.js";
 import { initAbout } from "./about.js";
 import { createOverlay, initFolds, loadAnime, reducedMotion, revealResult } from "./motion.js";
 import {
-  $, $$, MAX_AGE, VIS, MARK, cssPx, el, formatAge, stageFor as stageForCfg, toast, storage, wait, loadImage, toCanvas, findingItem,
+  $, $$, MAX_AGE, VIS, MARK, cssPx, el, formatAge, stageFor as stageForCfg, toast, storage, wait, loadImage, loadLabels, findOutline, toCanvas, findingItem,
   renderStageStrip, renderColorList, renderSuggestionList, fillList, setLoadingSteps, runLoadingSteps,
 } from "./ui.js";
 
@@ -20,6 +20,7 @@ const state = {
   age: 6,
   image: null, // canvas holding the (downscaled) photo
   boxes: [],
+  shapes: null, // label map of the boxes: { data, W, H, outline }
   selection: null,
   size: 0.2,
   mock: false,
@@ -54,8 +55,8 @@ function leavePage() {
 }
 
 function useScan(next) {
-  const { image, boxes, selection, result } = state;
-  Object.assign(scan, { image, boxes, selection, result });
+  const { image, boxes, shapes, selection, result } = state;
+  Object.assign(scan, { image, boxes, shapes, selection, result });
   scan = next;
   Object.assign(state, scan);
   renderPicks();
@@ -94,7 +95,8 @@ function showLoading(image, sel) {
   cv.width = image.width;
   cv.height = image.height;
   ctx.drawImage(image, 0, 0);
-  if (sel?.type === "box") dimAround(ctx, sel);
+  if (state.shapes && sel?.type === "box") drawShapes(ctx);
+  else if (sel?.type === "box") dimAround(ctx, sel);
   show("loading");
   const run = ++loadingRun;
   return () => run !== loadingRun || current !== "loading";
@@ -195,7 +197,7 @@ function glideAge(by) {
 async function useImage(src, revoke = false) {
   try {
     const image = toCanvas(await loadImage(src), MAX_SIDE);
-    useScan({ image, boxes: [], selection: null, result: null });
+    useScan({ image, boxes: [], shapes: null, selection: null, result: null });
     show("select");
     runDetect();
   } catch (e) {
@@ -237,8 +239,49 @@ async function runDetect() {
       $("#analyzeBtn").hidden = !state.mock;
       renderPicks();
       drawSelect();
+      if (state.boxes.length) addShapes(scan);
     }
   }
+}
+
+/** The outlines need about a second more than the boxes, so they fade in when they are ready. */
+async function addShapes(mine) {
+  const res = await api.outlines(state.image, state.boxes);
+  if (!res) return;
+  const shapes = await loadLabels(res.label_map);
+  shapes.outline = findOutline(shapes.data, shapes.W, shapes.H, Math.max(2, Math.round(Math.max(shapes.W, shapes.H) / 400)));
+  mine.shapes = shapes;
+  if (scan !== mine) return;
+  state.shapes = shapes;
+  if (current !== "select") return;
+  const start = performance.now();
+  const step = (now) => {
+    if (state.shapes !== shapes || state.selection) return;
+    const t = reducedMotion.matches ? 1 : Math.min(1, Math.max(0, now - start) / 300);
+    drawSelect(t);
+    if (t < 1) requestAnimationFrame(step);
+  };
+  requestAnimationFrame(step);
+}
+
+const sameBox = (a, b) => a?.type === "box" && a.x === b.x && a.y === b.y;
+
+/** Outline every object and dim the rest of the photo, or everything but the chosen object. */
+function drawShapes(ctx, alpha = 1) {
+  const { data, W, H, outline } = state.shapes;
+  const chosen = state.boxes.findIndex((b) => sameBox(state.selection, b)) + 1;
+  const layer = el("canvas", { width: W, height: H }), lc = layer.getContext("2d");
+  const img = lc.createImageData(W, H), px = new Uint32Array(img.data.buffer);
+  const mark = parseInt(MARK.slice(5) + MARK.slice(3, 5) + MARK.slice(1, 3), 16);
+  for (let i = 0; i < px.length; i++) {
+    const id = data[i];
+    if (outline[i] && (!chosen || id === chosen)) px[i] = (0xff000000 | (chosen ? mark : 0xffffff)) >>> 0;
+    else if (chosen ? id !== chosen : !id) px[i] = chosen ? 0xa6000000 : 0x73000000;
+  }
+  lc.putImageData(img, 0, 0);
+  ctx.globalAlpha = alpha;
+  ctx.drawImage(layer, 0, 0, ctx.canvas.width, ctx.canvas.height);
+  ctx.globalAlpha = 1;
 }
 
 function mainFirst(boxes) {
@@ -304,7 +347,7 @@ function select(sel) {
   if (!state.mock) runAnalyze();
 }
 
-function drawSelect() {
+function drawSelect(alpha = 1) {
   const cv = $("#selectCanvas"), img = state.image;
   if (!img) return;
   cv.width = img.width;
@@ -314,9 +357,10 @@ function drawSelect() {
   const W = cv.width, H = cv.height, u = Math.max(W, H) / 400;
   const sel = state.selection;
 
-  if (sel && (sel.type === "box" || state.mock)) dimAround(ctx, sel);
+  if (state.shapes && sel?.type !== "point") drawShapes(ctx, alpha);
+  else if (sel && (sel.type === "box" || state.mock)) dimAround(ctx, sel);
 
-  if (sel?.type === "box") {
+  if (!state.shapes && sel?.type === "box") {
     ctx.lineWidth = 2.5 * u;
     ctx.strokeStyle = MARK;
     roundRect(ctx, sel.x * W, sel.y * H, sel.w * W, sel.h * H, 4 * u);
@@ -328,7 +372,7 @@ function drawSelect() {
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
   dotSpots(cv, r).forEach(({ x, y }, i) => {
-    const b = state.boxes[i], active = sel?.type === "box" && sel.x === b.x && sel.y === b.y;
+    const b = state.boxes[i], active = sameBox(sel, b);
     ctx.beginPath();
     ctx.arc(x, y, r, 0, Math.PI * 2);
     ctx.fillStyle = active ? MARK : "#1D1B18";
@@ -369,6 +413,8 @@ function onSelectTap(e) {
   const near = dotSpots(cv, DOT * px).map((s, i) => ({ i, d: Math.hypot(s.x - x * cv.width, s.y - y * cv.height) / px }))
     .sort((a, b) => a.d - b.d)[0];
   if (near?.d < 22) return pick(state.boxes[near.i]);
+  const map = state.shapes, id = map?.data[Math.floor(y * map.H) * map.W + Math.floor(x * map.W)];
+  if (id) return pick(state.boxes[id - 1]);
   const hit = state.boxes
     .filter((b) => x >= b.x && x <= b.x + b.w && y >= b.y && y <= b.y + b.h)
     .sort((a, b) => a.w * a.h - b.w * b.h)[0];
