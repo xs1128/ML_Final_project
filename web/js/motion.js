@@ -30,7 +30,7 @@ export function revealResult(root) {
   const dots = root.querySelectorAll(".cat-row li.on .cat-dot");
   if (dots.length) animate(dots, { scale: [0, 1], duration: 520, delay: stagger(30, { start: 220 }), ease: "outBack(2)" });
   const level = root.querySelector(".result-hero .vis-level span");
-  if (level) animate(level, { opacity: [0, 1], translateY: [18, 0], duration: 800, delay: 60, ease: "outExpo" });
+  if (level) animate(level, { opacity: [0, 1], translateY: [18, 0], duration: 800, delay: 900, ease: "outExpo" });
   const tiles = root.querySelectorAll(".suggest-band .suggest-list li");
   if (tiles.length) animate(tiles, { opacity: [0, 1], translateY: [24, 0], duration: 700, delay: stagger(60, { start: 300 }), ease: "outExpo" });
   const dot = root.querySelector(".verdict .vis-dot");

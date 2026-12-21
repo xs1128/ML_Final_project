@@ -70,38 +70,8 @@ export function initRecords({ state, show, getConfig }) {
         badge.textContent = String(records.length);
         badge.hidden = records.length === 0;
       }
-      renderSelectCategories();
       renderResultCategoryChips();
     } catch {}
-  }
-
-  /* ───────────────────────── select screen: optional category & name ───────────────────────── */
-
-  function renderSelectCategories() {
-    const box = $("#selectCatChips");
-    if (!box) return;
-    box.innerHTML = "";
-    const cur = state.pendingCategory || "";
-    for (const cat of mergedCategories()) {
-      const btn = el("button", {
-        type: "button",
-        class: `pill-chip${cur === cat ? " active" : ""}`,
-        "aria-pressed": String(cur === cat),
-      }, cat);
-      btn.addEventListener("click", () => {
-        state.pendingCategory = state.pendingCategory === cat ? "" : cat;
-        renderSelectCategories();
-      });
-      box.append(btn);
-    }
-  }
-
-  function resetDraft() {
-    state.pendingCategory = "";
-    state.pendingName = "";
-    const selName = $("#selectItemName");
-    if (selName) selName.value = "";
-    renderSelectCategories();
   }
 
   /* ───────────────────────── result screen: similar past records ───────────────────────── */
@@ -205,11 +175,10 @@ export function initRecords({ state, show, getConfig }) {
 
   function prepareResultForm() {
     selectedReactions = new Set();
-    selectedResultCategory = state.pendingCategory || "";
+    selectedResultCategory = "";
     const nameInput = $("#recItemName");
     if (nameInput) {
-      const detected = state.selection?.label || "";
-      nameInput.value = state.pendingName || detected;
+      nameInput.value = state.selection?.label || "";
     }
     const custom = $("#recCustomCat");
     if (custom) custom.value = "";
@@ -248,7 +217,7 @@ export function initRecords({ state, show, getConfig }) {
         stage_label: st.label,
         reactions,
         note,
-        thumbnail: captureThumbDataUrl($("#resultThumb")),
+        thumbnail: captureThumbDataUrl($("#objBaby .cmp-adult")),
         analysis: {
           visibility_level: r.visibility?.[st.id] || "mid",
           chroma_main: r.features?.chroma_main,
@@ -279,13 +248,17 @@ export function initRecords({ state, show, getConfig }) {
 
   /* ───────────────────────── result screen: single-object AI explanation ───────────────────────── */
 
-  async function refreshObjAdviceAvailability() {
-    const card = $("#objAdviceCard");
-    if (!card) return;
+  function resetAdvice() {
     $("#objAdviceResult").hidden = true;
     $("#objAdviceStatus").hidden = true;
     $("#objAdviceBtn").disabled = false;
     $("#objAdviceBtn").textContent = "幫我整理成白話";
+  }
+
+  async function refreshObjAdviceAvailability() {
+    const card = $("#objAdviceCard");
+    if (!card) return;
+    resetAdvice();
 
     vlmHealth = await api.adviceHealth();
     if (!vlmHealth) {
@@ -300,7 +273,7 @@ export function initRecords({ state, show, getConfig }) {
   }
 
   async function onRequestObjAdvice() {
-    const r = state.result;
+    const r = state.result, age = state.age;
     if (!r || !state.image) return;
     const btn = $("#objAdviceBtn");
     const status = $("#objAdviceStatus");
@@ -321,8 +294,8 @@ export function initRecords({ state, show, getConfig }) {
       age: formatAge(state.age),
       stage: { label: st.label, title: st.title, summary: st.summary, example: st.example || "" },
       item: {
-        name: ($("#recItemName")?.value || state.pendingName || state.selection?.label || "").trim(),
-        category: ($("#recCustomCat")?.value || selectedResultCategory || state.pendingCategory || "").trim(),
+        name: ($("#recItemName")?.value || state.selection?.label || "").trim(),
+        category: ($("#recCustomCat")?.value || selectedResultCategory || "").trim(),
         level: VIS[level]?.label || level,
         chroma_main: r.features?.chroma_main ?? 0,
         colors: (r.colors || []).map((c) => `${c.name} ${Math.round(c.ratio * 100)}%`),
@@ -341,6 +314,7 @@ export function initRecords({ state, show, getConfig }) {
 
     try {
       const res = await api.objectAdvice(state.image, context);
+      if (state.result !== r || state.age !== age) return;
       status.hidden = true;
       box.hidden = false;
       $("#objAdviceSummary").textContent = res.summary || "";
@@ -547,7 +521,6 @@ export function initRecords({ state, show, getConfig }) {
 
   /* ───────────────────────── wiring ───────────────────────── */
 
-  $("#selectItemName")?.addEventListener("input", (e) => { state.pendingName = e.target.value; });
   $("#recForm")?.addEventListener("submit", onSaveObservation);
   $("#objAdviceBtn")?.addEventListener("click", onRequestObjAdvice);
   $("#openRecordsBtn")?.addEventListener("click", () => {
@@ -569,7 +542,7 @@ export function initRecords({ state, show, getConfig }) {
   refreshCount();
 
   return {
-    resetDraft,
+    resetAdvice,
     onResultRendered(result) {
       prepareResultForm();
       loadSimilarForResult(result);

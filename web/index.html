@@ -90,9 +90,9 @@
             </div>
             <output id="ageValue" for="ageRange" aria-live="polite">6 個月</output>
             <div class="age-control">
-              <button class="icon-btn" id="ageMinus" aria-label="減少一個月">−</button>
-              <input type="range" id="ageRange" min="0" max="60" step="1" value="6" aria-label="寶寶月齡">
-              <button class="icon-btn" id="agePlus" aria-label="增加一個月">+</button>
+              <button class="icon-btn" data-age-step="-1" aria-label="減少一個月">−</button>
+              <input type="range" class="age-range" id="ageRange" min="0" max="60" step="1" value="6" aria-label="寶寶月齡">
+              <button class="icon-btn" data-age-step="1" aria-label="增加一個月">+</button>
             </div>
             <p id="stageSummary" class="stage-summary"></p>
           </section>
@@ -518,22 +518,16 @@
         <button role="radio" data-size="0.2" aria-checked="true">中</button>
         <button role="radio" data-size="0.32" aria-checked="false">大</button>
       </div>
-      <div class="select-meta-box">
-        <div class="select-meta-head">
-          <span class="small muted">先選個分類和名字，之後比較好找（可略過）</span>
-        </div>
-        <div id="selectCatChips" class="pill-group" role="group" aria-label="物件分類"></div>
-        <input id="selectItemName" type="text" class="field-input" maxlength="80" placeholder="幫它取個名字，例如：紅色積木、布書、米色餐椅（可不填）">
-      </div>
+      <ul id="objectPicks" class="picks" aria-label="找到的物件"></ul>
       <div class="bottom-bar">
         <button class="btn btn-secondary" data-go="home">重拍</button>
-        <button class="btn btn-primary" id="analyzeBtn" disabled>開始分析</button>
+        <button class="btn btn-primary" id="analyzeBtn" disabled hidden>開始分析</button>
       </div>
     </section>
 
     <!-- ───────────── 分析中 ───────────── -->
     <section class="screen screen-loading" data-screen="loading" hidden>
-      <div class="loader" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></div>
+      <div class="scan" aria-hidden="true"><canvas id="loadingPhoto"></canvas></div>
       <ol class="steps" id="loadingSteps" aria-live="polite">
         <li>切出物件</li>
         <li>校正顏色</li>
@@ -547,7 +541,22 @@
       <!-- the verdict is a full-width colour field in the level's colour -->
       <div class="result-hero verdict" id="resultHero">
         <div class="result-hero-grid">
-          <canvas id="resultThumb" class="thumb" aria-hidden="true"></canvas>
+          <div id="objBaby">
+            <div class="compare">
+              <canvas class="cmp-adult"></canvas>
+              <canvas class="cmp-baby"></canvas>
+              <canvas class="cmp-outline" id="objOutline" aria-hidden="true"></canvas>
+              <div class="compare-handle" aria-hidden="true"></div>
+              <span class="compare-label left">寶寶</span>
+              <span class="compare-label right">大人</span>
+              <input type="range" min="0" max="100" value="50" aria-label="左右拖曳比較寶寶與大人看到的畫面">
+            </div>
+            <div class="age-control">
+              <button class="icon-btn" data-age-step="-1" aria-label="減少一個月">−</button>
+              <input type="range" class="age-range" min="0" max="60" step="1" value="6" aria-label="寶寶月齡">
+              <button class="icon-btn" data-age-step="1" aria-label="增加一個月">+</button>
+            </div>
+          </div>
           <div class="vis">
             <span class="vis-age" id="visAge"></span>
             <strong class="vis-level" id="visLevel"><i class="vis-dot" aria-hidden="true"></i><span></span></strong>
@@ -600,22 +609,6 @@
             <p id="objAdviceActivityDetail"></p>
           </div>
           <p class="muted small" id="objAdviceMeta"></p>
-        </div>
-      </section>
-
-      <section class="result-sec babyview" id="objBaby" aria-labelledby="objBabyTitle">
-        <div class="sec-text">
-          <h2 id="objBabyTitle" class="band-title">寶寶視角 <span class="tag">示意</span></h2>
-          <p class="baby-caption"></p>
-          <div class="chips" role="radiogroup" aria-label="模擬月齡"></div>
-        </div>
-        <div class="compare">
-          <canvas class="cmp-adult"></canvas>
-          <canvas class="cmp-baby"></canvas>
-          <div class="compare-handle" aria-hidden="true"></div>
-          <span class="compare-label left">寶寶</span>
-          <span class="compare-label right">大人</span>
-          <input type="range" min="0" max="100" value="50" aria-label="左右拖曳比較寶寶與大人看到的畫面">
         </div>
       </section>
 
@@ -687,7 +680,7 @@
         <p class="muted small" id="featureNote"></p>
       </details>
 
-      <p class="disclaimer">本工具提供色彩參考，不是醫療或發展評估。低彩度不代表孩子看不到這個顏色，只是較不容易成為明顯的視覺線索。若對孩子的視力有疑慮，請諮詢兒科或眼科醫師。</p>
+      <p class="disclaimer">本工具提供色彩參考，不是醫療或發展評估。低彩度不代表孩子看不到這個顏色，只是較不容易成為明顯的視覺線索。寶寶視角是依研究資料推估的示意，非醫學檢測。若對孩子的視力有疑慮，請諮詢兒科或眼科醫師。</p>
 
       <div class="bottom-bar">
         <button class="btn btn-secondary" data-go="home">回首頁</button>

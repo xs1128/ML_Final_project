@@ -265,11 +265,11 @@ const gam = (c) => 255 * (c <= 0.0031308 ? 12.92 * c : 1.055 * Math.pow(c, 1 / 2
  *  3. subtract a chroma threshold so desaturated colours fade to grey first, vivid ones survive
  *  4. reduce luminance contrast
  */
-export function babyViewMock(srcCanvas, month, table, out) {
+export function babyViewMock(srcCanvas, month, table, out, degrees = 60) {
   const p = babyParams(table, month);
   const src = downscale(srcCanvas, 720);
   const W = src.width, H = src.height;
-  const cpd = p.acuity * 30, ppd = W / 60;
+  const cpd = p.acuity * 30, ppd = W / degrees;
   const scale = Math.min(1, Math.max(0.015, (2 * cpd) / ppd));
 
   out.width = W; out.height = H;

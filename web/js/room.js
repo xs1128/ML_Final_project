@@ -37,7 +37,7 @@ export function initRoom({ state, show, showLoading, getConfig, setMock }) {
     }
     if (run !== roomRun) return;
     setLoadingSteps(["偵測家具與玩具", "切出每件物品", "分析每件物品的顏色", "整理房間報告"]);
-    const stale = showLoading();
+    const stale = showLoading(image);
     const stop = runLoadingSteps();
     try {
       const [res] = await Promise.all([analyze(image, []), wait(1200)]);
@@ -240,7 +240,8 @@ export function initRoom({ state, show, showLoading, getConfig, setMock }) {
       out.push({ level: "positive", title: "有大面積的鮮豔色彩", text: "新生兒對大面積、高彩度的顏色較容易產生反應。", source: "Skelton et al., 2022" });
     }
 
-    const blend = objs.filter((o) => o.conditions.includes("low_bg_contrast") || o.conditions.includes("close_low_chroma"));
+    const blend = objs.filter((o) => o.visibility[stage.id] !== "high"
+      && (o.conditions.includes("low_bg_contrast") || o.conditions.includes("close_low_chroma")));
     if (blend.length) {
       const rule = ruleFor("low_bg_contrast", "close_low_chroma");
       out.push({
@@ -257,7 +258,7 @@ export function initRoom({ state, show, showLoading, getConfig, setMock }) {
     bar.innerHTML = "";
     legend.innerHTML = "";
     for (const p of palette) {
-      bar.append(el("i", { style: `flex:${p.ratio};background:${p.hex}`, title: `${p.name} ${Math.round(p.ratio * 100)}%` }));
+      bar.append(el("i", { style: `flex:${p.ratio * 100};background:${p.hex}`, title: `${p.name} ${Math.round(p.ratio * 100)}%` }));
       legend.append(el("li", {},
         el("span", { class: "dot", style: `background:${p.hex}` }),
         `${p.name} ${Math.round(p.ratio * 100)}%`,

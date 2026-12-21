@@ -7,7 +7,7 @@ import { initHero, setScale } from "./hero.js";
 import { initAbout } from "./about.js";
 import { loadAnime, reducedMotion, revealResult } from "./motion.js";
 import {
-  $, $$, VIS, MARK, el, cssPx, formatAge, stageFor as stageForCfg, toast, storage, wait, loadImage, toCanvas, findingItem,
+  $, $$, VIS, MARK, el, formatAge, stageFor as stageForCfg, toast, storage, wait, loadImage, toCanvas, findingItem,
   renderStageStrip, renderColorList, renderSuggestionList, fillList, setLoadingSteps, runLoadingSteps,
 } from "./ui.js";
 
@@ -25,12 +25,11 @@ const state = {
   mock: false,
   result: null,
   roomResult: null,
-  pendingCategory: "",
-  pendingName: "",
 };
 
 const stageFor = (age) => stageForCfg(state.config, age);
 let objBaby;
+let objCrop;
 let heroPhoto;
 let recordsApi;
 let loadingRun = 0;
@@ -56,10 +55,16 @@ function show(screen, push = true) {
   else if (vtTypes) document.startViewTransition({ update, types });
   else document.startViewTransition(update); // older engines: plain cross-fade
   current = screen;
+  if (screen === "home") drawHero();
   if (push && history.state?.screen !== screen) history.pushState({ screen }, "");
 }
 
-function showLoading() {
+function showLoading(image, sel) {
+  const cv = $("#loadingPhoto"), ctx = cv.getContext("2d");
+  cv.width = image.width;
+  cv.height = image.height;
+  ctx.drawImage(image, 0, 0);
+  if (sel?.type === "box") dimAround(ctx, sel);
   show("loading");
   const run = ++loadingRun;
   return () => run !== loadingRun || current !== "loading";
@@ -69,6 +74,7 @@ window.addEventListener("popstate", (e) => {
   const screen = e.state?.screen || "home";
   if (screen === "loading") history.back();
   else show(screen, false);
+  if (current === "result") renderAge();
 });
 
 /* ───────────────────────── age ───────────────────────── */
@@ -76,18 +82,20 @@ window.addEventListener("popstate", (e) => {
 function setAge(m, save = true) {
   state.age = Math.max(0, Math.min(MAX_AGE, m));
   const st = stageFor(state.age);
-  const range = $("#ageRange");
-  range.value = state.age;
-  range.style.setProperty("--attr-min", range.min);
-  range.style.setProperty("--attr-max", range.max);
-  range.style.setProperty("--control-value", state.age);
-  range.setAttribute("aria-valuetext", formatAge(state.age));
+  for (const range of $$(".age-range")) {
+    range.value = state.age;
+    range.style.setProperty("--attr-min", range.min);
+    range.style.setProperty("--attr-max", range.max);
+    range.style.setProperty("--control-value", state.age);
+    range.setAttribute("aria-valuetext", formatAge(state.age));
+  }
   $("#ageValue").textContent = formatAge(state.age);
   $("#ageChip").textContent = formatAge(state.age);
   $("#stageName").textContent = st.label;
   $("#stageSummary").textContent = `${st.title}：${st.summary}`;
   if (save) storage.set(AGE_KEY, String(state.age));
-  drawHero();
+  if (current === "home") drawHero();
+  if (current === "result") renderAge();
 }
 
 function drawHero(age = state.age) {
@@ -114,7 +122,7 @@ async function useImage(src, revoke = false) {
     state.selection = null;
     state.result = null;
     state.boxes = [];
-    recordsApi?.resetDraft();
+    renderPicks();
     show("select");
     drawSelect();
     runDetect();
@@ -146,15 +154,11 @@ async function runDetect() {
     setMock(res.mock);
     state.boxes = res.boxes || [];
     if (state.boxes.length) {
-      if (!state.selection) {
-        const b = state.boxes[0];
-        state.selection = { type: "box", x: b.x, y: b.y, w: b.w, h: b.h, label: b.label };
-      }
-      $("#selectHint").textContent = `找到 ${state.boxes.length} 個物件，點一個來分析。`;
+      $("#selectHint").textContent = `找到 ${state.boxes.length} 個物件，點一個馬上分析。`;
     } else {
       $("#selectHint").textContent = state.mock
         ? "點一下要分析的物件，圓圈範圍內的顏色會被分析。"
-        : "沒有自動找到物件，請直接點一下要分析的物件。";
+        : "點一下照片裡的物件，馬上分析。";
     }
   } catch (e) {
     if (img === state.image) toast(e.message);
@@ -162,7 +166,8 @@ async function runDetect() {
     if (img === state.image) {
       status.hidden = true;
       $("#sizeControl").hidden = !state.mock;
-      $("#analyzeBtn").disabled = !state.selection;
+      $("#analyzeBtn").hidden = !state.mock;
+      renderPicks();
       drawSelect();
     }
   }
@@ -171,6 +176,45 @@ async function runDetect() {
 function roundRect(ctx, x, y, w, h, r) {
   ctx.beginPath();
   ctx.roundRect ? ctx.roundRect(x, y, w, h, r) : ctx.rect(x, y, w, h);
+}
+
+function dimAround(ctx, sel) {
+  const { width: W, height: H } = ctx.canvas;
+  ctx.save();
+  ctx.fillStyle = "rgba(0,0,0,.35)";
+  ctx.beginPath();
+  ctx.rect(0, 0, W, H);
+  if (sel.type === "box") ctx.rect(sel.x * W, sel.y * H, sel.w * W, sel.h * H);
+  else ctx.arc(sel.x * W, sel.y * H, sel.r * Math.min(W, H), 0, Math.PI * 2);
+  ctx.fill("evenodd");
+  ctx.restore();
+}
+
+function renderPicks() {
+  const ul = $("#objectPicks"), img = state.image;
+  ul.innerHTML = "";
+  for (const b of state.boxes) {
+    const W = img.width, H = img.height, S = 144;
+    const side = Math.min(W, H, Math.max(b.w * W, b.h * H) * 1.15);
+    const x = Math.max(0, Math.min(W - side, (b.x + b.w / 2) * W - side / 2));
+    const y = Math.max(0, Math.min(H - side, (b.y + b.h / 2) * H - side / 2));
+    const cv = el("canvas", { width: S, height: S });
+    cv.getContext("2d").drawImage(img, x, y, side, side, 0, 0, S, S);
+    const btn = el("button", { type: "button" }, cv, b.label || "物件");
+    btn.addEventListener("click", () => pick(b));
+    ul.append(el("li", {}, btn));
+  }
+}
+
+function pick(b) {
+  select({ type: "box", x: b.x, y: b.y, w: b.w, h: b.h, label: b.label });
+}
+
+function select(sel) {
+  state.selection = sel;
+  $("#analyzeBtn").disabled = false;
+  drawSelect();
+  if (!state.mock) runAnalyze();
 }
 
 function drawSelect() {
@@ -183,33 +227,14 @@ function drawSelect() {
   const W = cv.width, H = cv.height, u = Math.max(W, H) / 400;
   const sel = state.selection;
 
-  if (sel && (sel.type === "box" || state.mock)) { // dim everything outside the selection
-    ctx.save();
-    ctx.fillStyle = "rgba(0,0,0,.35)";
-    ctx.beginPath();
-    ctx.rect(0, 0, W, H);
-    if (sel.type === "box") ctx.rect(sel.x * W, sel.y * H, sel.w * W, sel.h * H);
-    else ctx.arc(sel.x * W, sel.y * H, sel.r * Math.min(W, H), 0, Math.PI * 2);
-    ctx.fill("evenodd");
-    ctx.restore();
-  }
+  if (sel && (sel.type === "box" || state.mock)) dimAround(ctx, sel);
 
-  ctx.lineWidth = 2 * u;
-  const t = Math.max(u, (12 / 7) * cssPx(cv));
-  ctx.font = `${7 * t}px system-ui, sans-serif`;
+  ctx.lineWidth = 2.5 * u;
   for (const b of state.boxes) {
     const active = sel?.type === "box" && sel.x === b.x && sel.y === b.y;
     ctx.strokeStyle = active ? MARK : "rgba(255,255,255,.9)";
     roundRect(ctx, b.x * W, b.y * H, b.w * W, b.h * H, 4 * u);
     ctx.stroke();
-    if (b.label) {
-      const tw = ctx.measureText(b.label).width + 8 * t;
-      ctx.fillStyle = active ? MARK : "rgba(0,0,0,.6)";
-      const ty = Math.max(b.y * H, 11 * t);
-      ctx.fillRect(b.x * W, ty - 11 * t, tw, 11 * t);
-      ctx.fillStyle = "#fff";
-      ctx.fillText(b.label, b.x * W + 4 * t, ty - 3 * t);
-    }
   }
 
   if (sel?.type === "point") {
@@ -240,11 +265,8 @@ function onSelectTap(e) {
   const hit = state.boxes
     .filter((b) => x >= b.x && x <= b.x + b.w && y >= b.y && y <= b.y + b.h)
     .sort((a, b) => a.w * a.h - b.w * b.h)[0];
-  state.selection = hit
-    ? { type: "box", x: hit.x, y: hit.y, w: hit.w, h: hit.h, label: hit.label }
-    : { type: "point", x, y, r: state.size };
-  $("#analyzeBtn").disabled = false;
-  drawSelect();
+  if (hit) pick(hit);
+  else select({ type: "point", x, y, r: state.size });
 }
 
 function setSize(btn) {
@@ -258,7 +280,7 @@ function setSize(btn) {
 
 async function runAnalyze() {
   setLoadingSteps(["切出物件", "計算色彩特徵", "判斷明顯程度"]);
-  const stale = showLoading();
+  const stale = showLoading(state.image, state.selection);
   const stop = runLoadingSteps();
   try {
     const [res] = await Promise.all([
@@ -275,6 +297,7 @@ async function runAnalyze() {
     history.replaceState({ screen: "result" }, "");
     show("result", false);
     revealResult($('[data-screen="result"]'));
+    objBaby.sweep();
   } catch (e) {
     stop(false);
     if (stale()) return;
@@ -299,6 +322,17 @@ function renderMeter(c, T) {
 
 function renderResult() {
   const r = state.result;
+  renderMeter(r.features.chroma_main, state.config.thresholds);
+  renderColorStrip($("#colorStrip"), r.colors);
+  renderFeatures(r);
+  objCrop = cropObject();
+  drawOutline(objCrop);
+  renderAge();
+  recordsApi?.onResultRendered(r);
+}
+
+function renderAge() {
+  const r = state.result;
   const st = stageFor(state.age);
   const level = r.visibility[st.id] || "mid";
 
@@ -306,18 +340,13 @@ function renderResult() {
   $("#visAge").textContent = `對 ${formatAge(state.age)}（${st.label}）的孩子`;
   $("#visLevel span").textContent = VIS[level].label;
   $("#visHint").textContent = VIS[level].hint;
-  renderMeter(r.features.chroma_main, state.config.thresholds);
   renderFindings(st, r.conditions);
-
-  drawThumb();
   renderStageStrip($("#stageStrip"), state.config.stages, r.visibility, st.id);
   renderColorList($("#colorList"), r.colors, state.age);
-  renderColorStrip($("#colorStrip"), r.colors);
   renderSuggestions(r, level);
   renderMilestone(st);
-  renderFeatures(r);
-  objBaby.render(state.image, state.age);
-  recordsApi?.onResultRendered(r);
+  objBaby.renderCrop(objCrop.canvas, state.age, objCrop.degrees);
+  recordsApi?.resetAdvice();
 }
 
 /** The object's colours as one strip, each block as wide as its share of the area. */
@@ -345,42 +374,48 @@ function renderFindings(stage, conditions) {
   }
 }
 
-function drawThumb() {
-  const cv = $("#resultThumb"), img = state.image, sel = state.result.mask || state.selection;
-  const W = img.width, H = img.height, m = Math.min(W, H);
-  let cx, cy, size;
-  if (sel.type === "box" || sel.type === "png") {
-    cx = (sel.x + sel.w / 2) * W; cy = (sel.y + sel.h / 2) * H;
-    size = Math.max(sel.w * W, sel.h * H) * 1.25;
-  } else if (sel.type === "point") {
-    cx = sel.x * W; cy = sel.y * H; size = (sel.r || 0.25) * m * 2.6;
-  } else {
-    cx = W / 2; cy = H / 2; size = m;
+function cropObject() {
+  const img = state.image, sel = state.result.mask || state.selection;
+  const W = img.width, H = img.height;
+  let cx = sel.x * W, cy = sel.y * H, w = (sel.r || 0.25) * Math.min(W, H) * 3.4;
+  if (sel.type !== "point") {
+    cx += (sel.w * W) / 2;
+    cy += (sel.h * H) / 2;
+    w = Math.max(sel.w * W, (sel.h * H * 4) / 3) * 1.3;
   }
-  size = Math.min(size, m);
-  const sx = Math.max(0, Math.min(W - size, cx - size / 2));
-  const sy = Math.max(0, Math.min(H - size, cy - size / 2));
-  const S = 480;
-  cv.width = cv.height = S;
-  const ctx = cv.getContext("2d");
-  ctx.drawImage(img, sx, sy, size, size, 0, 0, S, S);
-  const k = S / size;
+  w = Math.min(w, W, (H * 4) / 3);
+  const h = w * 0.75;
+  const x = Math.max(0, Math.min(W - w, cx - w / 2));
+  const y = Math.max(0, Math.min(H - h, cy - h / 2));
+  const canvas = el("canvas", { width: 560, height: 420 });
+  canvas.getContext("2d").drawImage(img, x, y, w, h, 0, 0, 560, 420);
+  return { canvas, x: x / W, y: y / H, w: w / W, h: h / H, degrees: (60 * w) / W };
+}
+
+async function drawOutline(crop) {
+  const cv = $("#objOutline"), res = state.result, sel = res.mask || state.selection;
+  const W = (cv.width = 560), H = (cv.height = 420), ctx = cv.getContext("2d");
+  if (sel.type === "png") {
+    const mask = await loadImage(sel.data);
+    if (state.result !== res) return;
+    const shape = el("canvas", { width: W, height: H }), sc = shape.getContext("2d");
+    sc.drawImage(mask, crop.x * mask.width, crop.y * mask.height, crop.w * mask.width, crop.h * mask.height, 0, 0, W, H);
+    sc.globalCompositeOperation = "source-in";
+    sc.fillStyle = "#fff";
+    sc.fillRect(0, 0, W, H);
+    for (let a = 0; a < 16; a++) ctx.drawImage(shape, 3 * Math.cos((a * Math.PI) / 8), 3 * Math.sin((a * Math.PI) / 8));
+    ctx.globalCompositeOperation = "destination-out";
+    ctx.drawImage(shape, 0, 0);
+    return;
+  }
+  const px = (v) => ((v - crop.x) / crop.w) * W, py = (v) => ((v - crop.y) / crop.h) * H;
   ctx.strokeStyle = "#fff";
-  ctx.lineWidth = 5;
+  ctx.lineWidth = 4;
   ctx.setLineDash([14, 9]);
-  if (sel.type === "box") {
-    ctx.strokeRect((sel.x * W - sx) * k, (sel.y * H - sy) * k, sel.w * W * k, sel.h * H * k);
-  } else if (sel.type === "point" && state.result.mock) {
-    ctx.beginPath();
-    ctx.arc((cx - sx) * k, (cy - sy) * k, sel.r * m * k, 0, Math.PI * 2);
-    ctx.stroke();
-  } else if (sel.type === "png") {
-    loadImage(sel.data).then((mask) => {
-      ctx.globalAlpha = 0.35;
-      ctx.drawImage(mask, sx * mask.width / W, sy * mask.height / H, size * mask.width / W, size * mask.height / H, 0, 0, S, S);
-      ctx.globalAlpha = 1;
-    });
-  }
+  ctx.beginPath();
+  if (sel.type === "box") ctx.rect(px(sel.x), py(sel.y), (sel.w / crop.w) * W, (sel.h / crop.h) * H);
+  else ctx.arc(px(sel.x), py(sel.y), (sel.r * Math.min(state.image.width, state.image.height) * W) / (crop.w * state.image.width), 0, Math.PI * 2);
+  ctx.stroke();
 }
 
 function renderSuggestions(r, level) {
@@ -523,9 +558,8 @@ async function init() {
   initRoom({ state, show, showLoading, getConfig: () => state.config, setMock });
   recordsApi = initRecords({ state, show, getConfig: () => state.config });
 
-  $("#ageRange").addEventListener("input", (e) => setAge(parseInt(e.target.value, 10)));
-  $("#ageMinus").addEventListener("click", () => setAge(state.age - 1));
-  $("#agePlus").addEventListener("click", () => setAge(state.age + 1));
+  $$(".age-range").forEach((r) => r.addEventListener("input", () => setAge(parseInt(r.value, 10))));
+  $$("[data-age-step]").forEach((b) => b.addEventListener("click", () => setAge(state.age + Number(b.dataset.ageStep))));
   $("#fileCamera").addEventListener("change", onFile);
   $("#fileAlbum").addEventListener("change", onFile);
   $$("[data-sample]").forEach((b) => b.addEventListener("click", () => useImage(b.dataset.sample)));
@@ -535,7 +569,6 @@ async function init() {
   }));
   $("#recordsNewScanBtn")?.addEventListener("click", () => $("#fileCamera").click());
   $("#selectCanvas").addEventListener("click", onSelectTap);
-  new ResizeObserver(drawSelect).observe($("#selectCanvas"));
   $$("#sizeControl button").forEach((b) => b.addEventListener("click", () => setSize(b)));
   $("#analyzeBtn").addEventListener("click", runAnalyze);
   $("#rescanBtn").addEventListener("click", () => $("#fileCamera").click());
