@@ -79,6 +79,7 @@
 |------|------|------|
 | `GET /api/health` | ✅ | PyTorch 版本與 CUDA 狀態 |
 | `POST /api/detect` | ✅ | YOLO-World 找出候選物件，回傳座標正規化到 0–1 的框 |
+| `POST /api/outlines` | ✅ | 用 MobileSAM 把候選框切成輪廓，回傳標籤圖 PNG（像素值 = 物件編號，0 = 沒有物件） |
 | `POST /api/analyze` | ✅ | 單件分析（`app/pipeline/single.py`）：依使用者的點或框用 MobileSAM 切出遮罩，做和房間評估相同的色彩分析（`analysis.py`），回傳遮罩 PNG、主色、特徵、條件、各月齡明顯程度與配色建議 |
 | `POST /api/room` | ✅ | 房間評估（§3.5），可帶白平衡參數 `wb`、`card_box`（§3.7） |
 | `POST /api/babyview` | 📋 | 還沒實作，寶寶視角目前在瀏覽器計算 |

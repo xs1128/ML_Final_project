@@ -256,7 +256,8 @@ const EPS = 216 / 24389, KAPPA = 24389 / 27;
 const Xn = 0.95047, Zn = 1.08883;
 const f = (t) => (t > EPS ? Math.cbrt(t) : (KAPPA * t + 16) / 116);
 const finv = (t) => { const t3 = t * t * t; return t3 > EPS ? t3 : (116 * t - 16) / KAPPA; };
-const gam = (c) => 255 * (c <= 0.0031308 ? 12.92 * c : 1.055 * Math.pow(c, 1 / 2.4) - 0.055);
+const GAM = new Uint8ClampedArray(4097).map((_, i) => 255 * (i <= 12 ? 12.92 * (i / 4096) : 1.055 * (i / 4096) ** (1 / 2.4) - 0.055));
+const gam = (c) => GAM[c <= 0 ? 0 : c >= 1 ? 4096 : (c * 4096 + 0.5) | 0];
 
 /**
  * Baby-view simulation following the research summary (stages.json "babyview"):
@@ -265,16 +266,16 @@ const gam = (c) => 255 * (c <= 0.0031308 ? 12.92 * c : 1.055 * Math.pow(c, 1 / 2
  *  3. subtract a chroma threshold so desaturated colours fade to grey first, vivid ones survive
  *  4. reduce luminance contrast
  */
-export function babyViewMock(srcCanvas, month, table, out) {
+export function babyViewMock(srcCanvas, month, table, out, degrees = 60) {
   const p = babyParams(table, month);
   const src = downscale(srcCanvas, 720);
   const W = src.width, H = src.height;
-  const cpd = p.acuity * 30, ppd = W / 60;
+  const cpd = p.acuity * 30, ppd = W / degrees;
   const scale = Math.min(1, Math.max(0.015, (2 * cpd) / ppd));
 
   out.width = W; out.height = H;
-  const ctx = out.getContext("2d", { willReadFrequently: true });
-  ctx.imageSmoothingEnabled = true;
+  const ctx = out.getContext("2d");
+  let small = src;
   ctx.imageSmoothingQuality = "high";
   if (scale < 1) {
     let cur = src, cw = W, ch = H;
@@ -285,14 +286,12 @@ export function babyViewMock(srcCanvas, month, table, out) {
       const tc = t.getContext("2d"); tc.imageSmoothingQuality = "high"; tc.drawImage(cur, 0, 0, cw, ch);
       cur = t;
     }
-    const small = document.createElement("canvas"); small.width = tw; small.height = th;
-    const sc = small.getContext("2d"); sc.imageSmoothingQuality = "high"; sc.drawImage(cur, 0, 0, tw, th);
-    ctx.drawImage(small, 0, 0, W, H);
-  } else {
-    ctx.drawImage(src, 0, 0);
+    small = document.createElement("canvas"); small.width = tw; small.height = th;
+    const sc = small.getContext("2d", { willReadFrequently: true }); sc.imageSmoothingQuality = "high"; sc.drawImage(cur, 0, 0, tw, th);
   }
 
-  const img = ctx.getImageData(0, 0, W, H);
+  const work = small.getContext("2d");
+  const img = work.getImageData(0, 0, small.width, small.height);
   const d = img.data;
   const { a_scale: as, b_scale: bs, chroma_threshold: ct, contrast: k } = p;
   for (let i = 0; i < d.length; i += 4) {
@@ -310,6 +309,7 @@ export function babyViewMock(srcCanvas, month, table, out) {
     d[i + 1] = gam(-0.9692660 * X + 1.8760108 * Y + 0.0415560 * Z);
     d[i + 2] = gam(0.0556434 * X - 0.2040259 * Y + 1.0572252 * Z);
   }
-  ctx.putImageData(img, 0, 0);
+  work.putImageData(img, 0, 0);
+  ctx.drawImage(small, 0, 0, W, H);
   return out;
 }

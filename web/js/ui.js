@@ -9,8 +9,10 @@ export const VIS = {
   low: { label: "不太明顯", hint: "在這個年齡的眼中較不突出，可搭配鮮豔或高對比的物品。" },
 };
 export const LEVEL_COLORS = { high: "#1D8048", mid: "#A56C00", low: "#7D766B" }; // = --good / --ok / --low in style.css
+export const cssPx = (cv) => cv.width / (cv.clientWidth || cv.width);
 export const MARK = "#FF5A36"; // selection marks drawn on photos
-export const FINDING_ICON = { positive: "✓", notice: "!", info: "i" };
+export const MAX_AGE = 12;
+const FINDING_ICON = { positive: "circle-check", notice: "circle-alert", info: "info" };
 export const CHROMA_TAG = { low: "低彩度", mid: "中彩度", high: "高彩度" };
 
 export function el(tag, attrs = {}, ...children) {
@@ -77,14 +79,16 @@ export function fillList(ul, items) {
 
 /** A reminder card (rule from stages.json, or a room-level finding). */
 export function findingItem({ level = "info", title, text, source }) {
+  const icon = el("span", { class: "icon", "aria-hidden": "true" });
+  icon.innerHTML = `<svg class="lucide"><use href="icons.svg#${FINDING_ICON[level] || "info"}"/></svg>`;
   return el("li", { class: `finding ${level}` },
-    el("span", { class: "icon", "aria-hidden": "true" }, FINDING_ICON[level] || "i"),
+    icon,
     el("div", {}, title && el("b", {}, title), text && el("p", {}, text), source && el("small", {}, `出處：${source}`)));
 }
 
 export function renderStageStrip(ol, stages, visibility, currentId) {
   ol.innerHTML = "";
-  for (const s of stages) {
+  for (const s of stages.filter((stage) => stage.min <= MAX_AGE)) {
     const lvl = visibility[s.id] || "mid";
     const cur = s.id === currentId;
     ol.append(el("li", {
@@ -143,4 +147,33 @@ export function runLoadingSteps() {
     clearInterval(ticker);
     if (ok) steps.forEach((li) => { li.classList.remove("active"); li.classList.add("done"); });
   };
+}
+
+/** Read a label map (pixel value = object number, 0 = none). */
+export async function loadLabels(src) {
+  const img = await loadImage(src), W = img.naturalWidth, H = img.naturalHeight;
+  const ctx = el("canvas", { width: W, height: H }).getContext("2d", { willReadFrequently: true });
+  ctx.drawImage(img, 0, 0);
+  const d = ctx.getImageData(0, 0, W, H).data, data = new Uint8Array(W * H);
+  for (let i = 0; i < data.length; i++) data[i] = d[i * 4];
+  return { data, W, H };
+}
+
+/** Mark the edge pixels (R thick) of every object; specks and pinholes smaller than G are left out. */
+export function findOutline(L, W, H, R) {
+  const out = new Uint8Array(W * H), G = R * 4;
+  for (let y = 0, i = 0; y < H; y++) {
+    for (let x = 0; x < W; x++, i++) {
+      const id = L[i];
+      if (!id) continue;
+      const edge = (step, ahead, behind) => {
+        if (ahead < G || L[i + step * G] === id || (behind >= G && L[i - step * G] !== id)) return false;
+        for (let k = 1; k <= R; k++) if (L[i + step * k] !== id) return true;
+        return false;
+      };
+      const r = W - 1 - x, b = H - 1 - y;
+      if (edge(1, r, x) || edge(-1, x, r) || edge(W, b, y) || edge(-W, y, b)) out[i] = 1;
+    }
+  }
+  return out;
 }

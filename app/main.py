@@ -16,7 +16,7 @@ from . import storage
 from .pipeline.config import load_config
 from .pipeline.room import analyze_room
 from .pipeline.similarity import find_similar_records, summarize_records
-from .pipeline.single import SelectionError, analyze_object, detect_objects, parse_selection
+from .pipeline.single import SelectionError, analyze_object, detect_objects, outline_objects, parse_selection
 from .pipeline.whitebalance import METHODS, WhiteBalanceError, parse_box
 
 app = FastAPI(title="Beyond Beige Babies API", version="0.3.0")
@@ -57,6 +57,17 @@ async def _read_upload(image: UploadFile) -> np.ndarray:
 @app.post("/api/detect")
 async def detect(image: UploadFile = File(...)) -> dict:
     return await run_in_threadpool(detect_objects, await _read_upload(image))
+
+
+@app.post("/api/outlines")
+async def outlines(image: UploadFile = File(...), boxes: str = Form(...)) -> dict:
+    try:
+        rects = [[float(b[k]) for k in "xywh"] for b in json.loads(boxes)][:20]
+    except (ValueError, TypeError, KeyError) as e:
+        raise HTTPException(400, "boxes 格式錯誤") from e
+    if not all(0 <= x <= 1 and 0 <= y <= 1 and 0 < w <= 1 and 0 < h <= 1 for x, y, w, h in rects):
+        raise HTTPException(400, "boxes 必須介於 0 與 1 之間")
+    return await run_in_threadpool(outline_objects, await _read_upload(image), rects)
 
 
 @app.post("/api/analyze")
