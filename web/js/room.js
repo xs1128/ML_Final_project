@@ -103,6 +103,23 @@ export function initRoom({ state, show, showLoading, getConfig, setMock }) {
 
   /* ───────── overlay ───────── */
 
+  const outlines = new WeakMap(); // label map -> its outline, so a tap does not search every pixel again
+
+  function findOutline(L, W, H, R) {
+    const out = new Uint8Array(W * H);
+    for (let y = 0, i = 0; y < H; y++) {
+      for (let x = 0; x < W; x++, i++) {
+        const id = L[i];
+        if (!id) continue;
+        for (let k = 1; k <= R && !out[i]; k++) {
+          if ((x + k < W && L[i + k] !== id) || (x >= k && L[i - k] !== id)
+            || (y + k < H && L[i + k * W] !== id) || (y >= k && L[i - k * W] !== id)) out[i] = 1;
+        }
+      }
+    }
+    return out;
+  }
+
   function drawOverlay() {
     const res = room.result, W = res.width, H = res.height, L = room.labels;
     const cv = $("#roomCanvas");
@@ -120,24 +137,14 @@ export function initRoom({ state, show, showLoading, getConfig, setMock }) {
     const sel = room.selected, levelMode = room.mode === "level";
     const R = Math.max(2, Math.round(Math.max(W, H) / 400)); // outline thickness
     const WHITE = [255, 255, 255];
-    const neighbour = (x, y, id) => {
-      for (let k = 1; k <= R; k++) {
-        for (const [dx, dy] of [[k, 0], [-k, 0], [0, k], [0, -k]]) {
-          const nx = x + dx, ny = y + dy;
-          if (nx < 0 || ny < 0 || nx >= W || ny >= H) continue;
-          const n = L[ny * W + nx];
-          if (n !== id) return n;
-        }
-      }
-      return -1;
-    };
+    if (!outlines.has(L)) outlines.set(L, findOutline(L, W, H, R));
+    const outline = outlines.get(L);
 
     for (let y = 0; y < H; y++) {
       for (let x = 0; x < W; x++) {
         const i = y * W + x, id = L[i], p = i * 4;
         if (id) {
-          const n = neighbour(x, y, id);
-          if (n !== -1) { // object boundary
+          if (outline[i]) { // object boundary
             const c = levelMode ? tint[id] : WHITE;
             d[p] = c[0]; d[p + 1] = c[1]; d[p + 2] = c[2];
             continue;

@@ -36,3 +36,47 @@ export function revealResult(root) {
   const dot = root.querySelector(".verdict .vis-dot");
   if (dot) animate(dot, { scale: [.9, 1], opacity: [0, 1], duration: 300, delay: 80, ease: "outExpo" });
 }
+
+const folds = new WeakMap();
+
+function fold(box, summary) {
+  const live = folds.get(box);
+  if (live) {
+    live.open = !live.open;
+    box.dataset.fold = live.open ? "open" : "close";
+    live.runs.forEach((run) => run.reverse());
+    return;
+  }
+  const next = { open: !box.open };
+  const start = box.offsetHeight;
+  box.open = true;
+  box.dataset.fold = next.open ? "open" : "close";
+  const { top } = box.getBoundingClientRect(), css = getComputedStyle(box);
+  // a very long box only moves on the part that fits the screen
+  const full = Math.min(box.offsetHeight, screen.height - top);
+  const shut = next.open ? start
+    : summary.getBoundingClientRect().bottom - top + parseFloat(css.paddingBottom) + parseFloat(css.borderBottomWidth);
+  const order = (a, b) => (next.open ? [a, b] : [b, a]);
+  const timing = { duration: next.open ? 320 : 240, easing: "cubic-bezier(.32, .72, 0, 1)", fill: "both" };
+  next.runs = [
+    box.animate({ height: order(`${shut}px`, `${full}px`) }, timing),
+    ...[...box.children].slice(1).map((part) => part.animate({ opacity: order(0, 1), translate: order("0 -8px", "0 0") }, timing)),
+  ];
+  folds.set(box, next);
+  next.runs[0].onfinish = () => {
+    box.open = next.open;
+    delete box.dataset.fold;
+    folds.delete(box);
+    next.runs.forEach((run) => run.cancel());
+  };
+}
+
+/** Open and close every <details> smoothly on tap; the keyboard stays instant. */
+export function initFolds() {
+  document.addEventListener("click", (e) => {
+    const summary = e.target.closest("summary");
+    if (!summary || !e.detail || reducedMotion.matches) return;
+    e.preventDefault();
+    fold(summary.parentElement, summary);
+  });
+}

@@ -4,7 +4,7 @@ import { initRoom } from "./room.js";
 import { initRecords } from "./records-ui.js";
 import { initHero, setScale } from "./hero.js";
 import { initAbout } from "./about.js";
-import { loadAnime, reducedMotion, revealResult } from "./motion.js";
+import { initFolds, loadAnime, reducedMotion, revealResult } from "./motion.js";
 import {
   $, $$, MAX_AGE, VIS, MARK, cssPx, el, formatAge, stageFor as stageForCfg, toast, storage, wait, loadImage, toCanvas, findingItem,
   renderStageStrip, renderColorList, renderSuggestionList, fillList, setLoadingSteps, runLoadingSteps,
@@ -131,7 +131,7 @@ function setAge(m, save = true) {
   moveSliders(state.age);
   $$(".age-range").forEach((r) => r.setAttribute("aria-valuetext", formatAge(state.age)));
   $("#ageValue").textContent = formatAge(state.age);
-  $("#ageChip").textContent = formatAge(state.age);
+  $("#ageChip").innerHTML = formatAge(state.age).replace("未滿 1", "&lt;1").replace(/ (.+)/, " <small>$1</small>");
   $("#stageName").textContent = st.label;
   $("#stageSummary").textContent = `${st.title}：${st.summary}`;
   if (save) storage.set(AGE_KEY, String(state.age));
@@ -648,6 +648,7 @@ async function loadConfig(tries = 3) {
 
 async function init() {
   loadAnime();
+  initFolds();
   initHero();
   initAbout();
   state.config = await loadConfig();
