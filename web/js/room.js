@@ -6,7 +6,7 @@ import * as api from "./api.js";
 import { createBabyView } from "./babyview.js";
 import { revealResult } from "./motion.js";
 import {
-  $, $$, el, VIS, LEVEL_COLORS, MARK, CHROMA_TAG, formatAge, stageFor, toast, findingItem, renderStageStrip,
+  $, $$, el, cssPx, VIS, LEVEL_COLORS, MARK, CHROMA_TAG, formatAge, stageFor, toast, findingItem, renderStageStrip,
   renderColorList, renderSuggestionList, setLoadingSteps, runLoadingSteps, loadImage, toCanvas, wait,
 } from "./ui.js";
 
@@ -151,7 +151,7 @@ export function initRoom({ state, show, showLoading, getConfig, setMock }) {
     }
     ctx.putImageData(img, 0, 0);
 
-    const r = Math.max(W, H) / 48;
+    const r = Math.max(Math.max(W, H) / 48, 11 * cssPx(cv));
     ctx.font = `700 ${r * 1.1}px system-ui, sans-serif`;
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
@@ -348,7 +348,7 @@ export function initRoom({ state, show, showLoading, getConfig, setMock }) {
     roomFindings(res, stage, cfg).forEach((f) => fl.append(findingItem(f)));
 
     $("#roomHint").textContent = (res.mock ? "示範模式：物品是依顏色切出的色塊，不是辨識出來的物件。" : "") + (res.objects.length
-      ? `找到 ${res.objects.length} 件物品。點物品看細節；沒被找到的物品，點一下照片上的位置即可加入。`
+      ? `找到 ${res.objects.length} 件物品。沒找到的，點照片加入。`
       : "沒有自動找到物品，點一下照片上的家具或玩具即可加入。");
     $("#roomClearPoints").hidden = !room.points.length;
 
@@ -491,6 +491,7 @@ export function initRoom({ state, show, showLoading, getConfig, setMock }) {
   $("#roomAlbum").addEventListener("change", onFile);
   $$("[data-room-sample]").forEach((b) => b.addEventListener("click", () => start(b.dataset.roomSample)));
   $("#roomCanvas").addEventListener("click", onTap);
+  new ResizeObserver(() => room.result && drawOverlay()).observe($("#roomCanvas"));
   $("#roomRescan").addEventListener("click", () => $("#roomCamera").click());
   $("#roomClearPoints").addEventListener("click", () => rerun([], "重新分析…"));
   $$("#roomMode button").forEach((b) => b.addEventListener("click", () => {

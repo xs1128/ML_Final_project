@@ -61,6 +61,7 @@ function countUp(node, delay) {
 
 function initMethod() {
   const band = $("#method");
+  $('a[href="#method"]').addEventListener("click", () => ($(".method-more").open = true));
   if (!band || !document.documentElement.classList.contains("motion")) return;
 
   const counters = $$("[data-count]", band);

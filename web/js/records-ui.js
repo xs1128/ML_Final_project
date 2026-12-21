@@ -109,7 +109,6 @@ export function initRecords({ state, show, getConfig }) {
   async function loadSimilarForResult(result) {
     const sec = $("#similarRecordsSec");
     const list = $("#similarRecordsList");
-    const hint = $("#similarRecordsHint");
     if (!sec || !list) return;
 
     const colors = result?.colors || [];
@@ -120,18 +119,10 @@ export function initRecords({ state, show, getConfig }) {
     }
 
     try {
-      const { matches, totalRecords } = await store.findSimilar(colors, { limit: 4 });
+      const { matches } = await store.findSimilar(colors, { limit: 4 });
       lastSimilarMatches = matches;
       list.innerHTML = "";
-      if (!matches.length) {
-        sec.hidden = false;
-        hint.textContent = totalRecords
-          ? "目前還沒有顏色類似的紀錄，把這次記下來，下次就能對照看看囉。"
-          : "還沒存過任何紀錄；記下寶寶對這個東西的反應，下次拍到類似顏色就會出現在這裡。";
-        return;
-      }
-      sec.hidden = false;
-      hint.textContent = `以前也有拍過 ${matches.length} 筆顏色很像的東西，看看寶寶當時的反應：`;
+      sec.hidden = !matches.length;
       for (const rec of matches) {
         const swatches = (rec.analysis?.colors || []).slice(0, 4).map((c) =>
           el("i", { class: "mini-swatch", style: `background:${c.hex}`, title: c.name || c.hex }));

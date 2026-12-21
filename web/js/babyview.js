@@ -24,8 +24,7 @@ export function createBabyView(root, getConfig) {
     adult.height = image.height;
     adult.getContext("2d").drawImage(image, 0, 0);
     $(".compare-label.left", root).textContent = label(month);
-    const near = month <= 1 ? "新生兒看得最清楚的距離約為眼前 20～30 公分。" : "";
-    caption.textContent = `${near}依研究資料的視力、紅綠／藍黃辨色發展與彩度敏感度示意，部分參數為推估，非醫學檢測。`;
+    caption.textContent = "依研究資料推估的示意，非醫學檢測。";
     try {
       await api.babyView(image, month, getConfig(), baby);
     } catch (e) {

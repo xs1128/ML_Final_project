@@ -1,12 +1,13 @@
 import * as api from "./api.js";
 import { createBabyView } from "./babyview.js";
+import { babyViewMock } from "./mock.js";
 import { initRoom } from "./room.js";
 import { initRecords } from "./records-ui.js";
 import { initHero, setScale } from "./hero.js";
 import { initAbout } from "./about.js";
 import { loadAnime, reducedMotion, revealResult } from "./motion.js";
 import {
-  $, $$, VIS, MARK, el, formatAge, stageFor as stageForCfg, toast, storage, wait, loadImage, toCanvas, findingItem,
+  $, $$, VIS, MARK, el, cssPx, formatAge, stageFor as stageForCfg, toast, storage, wait, loadImage, toCanvas, findingItem,
   renderStageStrip, renderColorList, renderSuggestionList, fillList, setLoadingSteps, runLoadingSteps,
 } from "./ui.js";
 
@@ -30,6 +31,7 @@ const state = {
 
 const stageFor = (age) => stageForCfg(state.config, age);
 let objBaby;
+let heroPhoto;
 let recordsApi;
 let loadingRun = 0;
 
@@ -85,6 +87,23 @@ function setAge(m, save = true) {
   $("#stageName").textContent = st.label;
   $("#stageSummary").textContent = `${st.title}：${st.summary}`;
   if (save) storage.set(AGE_KEY, String(state.age));
+  drawHero();
+}
+
+function drawHero(age = state.age) {
+  $(".hero-view").style.setProperty("--p", age / MAX_AGE);
+  if (heroPhoto) babyViewMock(heroPhoto, age, state.config.babyview, $("#heroBaby"));
+}
+
+function growHero() {
+  if (reducedMotion.matches) return drawHero();
+  const start = performance.now();
+  const step = (now) => {
+    const t = Math.min(1, Math.max(0, now - start) / 1400);
+    drawHero(state.age * (1 - (1 - t) ** 3));
+    if (t < 1) requestAnimationFrame(step);
+  };
+  requestAnimationFrame(step);
 }
 
 /* ───────────────────────── single object: image input ───────────────────────── */
@@ -131,7 +150,7 @@ async function runDetect() {
         const b = state.boxes[0];
         state.selection = { type: "box", x: b.x, y: b.y, w: b.w, h: b.h, label: b.label };
       }
-      $("#selectHint").textContent = `找到 ${state.boxes.length} 個物件，點選要分析的那一個；沒框到的話直接點物件。`;
+      $("#selectHint").textContent = `找到 ${state.boxes.length} 個物件，點一個來分析。`;
     } else {
       $("#selectHint").textContent = state.mock
         ? "點一下要分析的物件，圓圈範圍內的顏色會被分析。"
@@ -176,19 +195,20 @@ function drawSelect() {
   }
 
   ctx.lineWidth = 2 * u;
-  ctx.font = `${7 * u}px system-ui, sans-serif`;
+  const t = Math.max(u, (12 / 7) * cssPx(cv));
+  ctx.font = `${7 * t}px system-ui, sans-serif`;
   for (const b of state.boxes) {
     const active = sel?.type === "box" && sel.x === b.x && sel.y === b.y;
     ctx.strokeStyle = active ? MARK : "rgba(255,255,255,.9)";
     roundRect(ctx, b.x * W, b.y * H, b.w * W, b.h * H, 4 * u);
     ctx.stroke();
     if (b.label) {
-      const tw = ctx.measureText(b.label).width + 8 * u;
+      const tw = ctx.measureText(b.label).width + 8 * t;
       ctx.fillStyle = active ? MARK : "rgba(0,0,0,.6)";
-      const ty = Math.max(b.y * H, 11 * u);
-      ctx.fillRect(b.x * W, ty - 11 * u, tw, 11 * u);
+      const ty = Math.max(b.y * H, 11 * t);
+      ctx.fillRect(b.x * W, ty - 11 * t, tw, 11 * t);
       ctx.fillStyle = "#fff";
-      ctx.fillText(b.label, b.x * W + 4 * u, ty - 3 * u);
+      ctx.fillText(b.label, b.x * W + 4 * t, ty - 3 * t);
     }
   }
 
@@ -515,11 +535,17 @@ async function init() {
   }));
   $("#recordsNewScanBtn")?.addEventListener("click", () => $("#fileCamera").click());
   $("#selectCanvas").addEventListener("click", onSelectTap);
+  new ResizeObserver(drawSelect).observe($("#selectCanvas"));
   $$("#sizeControl button").forEach((b) => b.addEventListener("click", () => setSize(b)));
   $("#analyzeBtn").addEventListener("click", runAnalyze);
   $("#rescanBtn").addEventListener("click", () => $("#fileCamera").click());
   $("#modeBadge").addEventListener("click", () =>
     toast("示範模式：連不到分析伺服器，物件切割與顏色分析改由瀏覽器估算，數值僅供介面展示。", 5000));
+
+  loadImage("samples/colorful.jpg").then((img) => {
+    heroPhoto = toCanvas(img, 360);
+    growHero();
+  }).catch(() => {});
 
   const h = await api.health();
   if (!h) setMock(true);
