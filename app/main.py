@@ -5,10 +5,11 @@ Planned: /api/babyview (the browser renders it for now) — contract in web/js/a
 """
 import io
 import json
+import os
 
 import numpy as np
 import torch
-from fastapi import Body, FastAPI, File, Form, HTTPException, Query, UploadFile
+from fastapi import Body, Depends, FastAPI, File, Form, HTTPException, Query, UploadFile
 from fastapi.concurrency import run_in_threadpool
 from PIL import Image, UnidentifiedImageError
 
@@ -110,7 +111,18 @@ async def room(image: UploadFile = File(...), age_months: int = Form(6), points:
 # ───────────────────────── observation records & similarity ─────────────────────────
 
 
-@app.get("/api/records")
+def _records_api_enabled() -> None:
+    """Server-side records have no per-family accounts, so anyone who can open the app could read or
+    delete every family's notes and photos. The web app keeps records on each device instead, and these
+    endpoints stay off unless RECORDS_API=1 (e.g. for local development)."""
+    if os.environ.get("RECORDS_API", "").strip().lower() not in ("1", "true", "yes", "on"):
+        raise HTTPException(404, "伺服器端觀察紀錄已停用，紀錄只存在各自的裝置上")
+
+
+_RECORDS = [Depends(_records_api_enabled)]
+
+
+@app.get("/api/records", dependencies=_RECORDS)
 def get_records(
     category: str | None = Query(default=None),
     q: str | None = Query(default=None),
@@ -122,7 +134,7 @@ def get_records(
     return {"records": items, "total": len(items)}
 
 
-@app.post("/api/records", status_code=201)
+@app.post("/api/records", status_code=201, dependencies=_RECORDS)
 def post_record(payload: dict = Body(...)) -> dict:
     try:
         rec = storage.create_record(payload)
@@ -131,7 +143,7 @@ def post_record(payload: dict = Body(...)) -> dict:
     return {"record": rec}
 
 
-@app.patch("/api/records/{record_id}")
+@app.patch("/api/records/{record_id}", dependencies=_RECORDS)
 def patch_record(record_id: str, payload: dict = Body(...)) -> dict:
     try:
         rec = storage.update_record(record_id, payload)
@@ -142,14 +154,14 @@ def patch_record(record_id: str, payload: dict = Body(...)) -> dict:
     return {"record": rec}
 
 
-@app.delete("/api/records/{record_id}")
+@app.delete("/api/records/{record_id}", dependencies=_RECORDS)
 def remove_record(record_id: str) -> dict:
     if not storage.delete_record(record_id):
         raise HTTPException(404, "找不到這筆觀察紀錄")
     return {"deleted": True, "id": record_id}
 
 
-@app.post("/api/records/similar")
+@app.post("/api/records/similar", dependencies=_RECORDS)
 def post_similar_records(payload: dict = Body(...)) -> dict:
     colors = payload.get("colors")
     if not isinstance(colors, list):
@@ -162,7 +174,7 @@ def post_similar_records(payload: dict = Body(...)) -> dict:
     return {"matches": matches, "total_records": len(all_records)}
 
 
-@app.get("/api/records/insights")
+@app.get("/api/records/insights", dependencies=_RECORDS)
 def get_record_insights() -> dict:
     all_records = storage.list_records(limit=500)
     return summarize_records(all_records)

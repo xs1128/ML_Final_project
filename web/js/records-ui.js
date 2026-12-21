@@ -377,7 +377,7 @@ export function initRecords({ state, show, getConfig }) {
     const modeNote = $("#recordsModeNote");
     if (modeNote) {
       modeNote.textContent = listRes.local
-        ? "目前資料存在這台手機或電腦的瀏覽器裡（示範模式）。"
+        ? "紀錄只存在這支手機（或這台電腦）的瀏覽器裡，不會上傳，其他人看不到；清除瀏覽器資料或換裝置後就不會保留。"
         : "目前資料存在伺服器的資料庫裡。";
     }
 

@@ -1,18 +1,20 @@
-// Dual-mode observation record store:
-// - Uses FastAPI /api/records* when the server is reachable (unless ?demo is set).
-// - Falls back seamlessly to browser localStorage (`bbb.records.v1`) in demo/offline mode,
-//   running the exact same CIELAB ΔE00 colour-similarity matching and analytics locally.
+// Observation record store.
+// Records stay on the parent's own device: they are kept in this browser's localStorage
+// (`bbb.records.v1`) and never uploaded, so families sharing one server cannot see each
+// other's notes or photos. Colour-similarity matching (CIELAB ΔE00) and the preference
+// analytics run locally with the same logic as app/pipeline/similarity.py.
+// The server-side /api/records* path below is kept but switched off (preferLocal stays true);
+// it would need per-family accounts before it could be turned back on.
 
 import { deltaE2000 } from "./color.js";
 
 const STORE_KEY = "bbb.records.v1";
-const FORCE_DEMO = new URLSearchParams(location.search).has("demo");
 const INFANT_CATS = ["紅", "黃", "綠", "藍", "紫"];
 const CHROMA_LABELS = { high: "高彩度", mid: "中彩度", low: "低彩度" };
 const POS_HINTS = ["主動伸手", "持續注視", "微笑", "興奮", "抓握", "反覆把玩", "喜歡", "專注"];
 const NEG_HINTS = ["轉頭", "避開", "推開", "抗拒", "哭", "不喜歡"];
 
-let preferLocal = FORCE_DEMO;
+let preferLocal = true; // device-only storage (see header)
 
 /* ───────────────────────── local storage helpers ───────────────────────── */
 

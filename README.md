@@ -312,10 +312,10 @@ agy 在容器內被限制為唯讀：每次請求有獨立的工作資料夾，�
 | GET | `/api/advice/health` | ✅ 可用 | AI 建議服務的模式、模型與是否就緒（`vlm` 服務） |
 | POST | `/api/advice` | ✅ 可用 | 房間照片 + 分析結果摘要 → 佈置建議與親子遊戲（`vlm` 服務） |
 | POST | `/api/advice/object` | ✅ 可用 | 單件照片 + 量測結果 + 規則 + 相似色過往紀錄 → 白話解說與互動建議（`vlm` 服務） |
-| GET / POST | `/api/records` | ✅ 可用 | 查詢（依分類／關鍵字／月齡）與新增家長觀察紀錄（SQLite `data/records.db`；示範模式降級為瀏覽器本機儲存） |
-| PATCH / DELETE | `/api/records/{id}` | ✅ 可用 | 編輯分類／名稱／筆記或刪除觀察紀錄 |
-| POST | `/api/records/similar` | ✅ 可用 | 依 CIELAB ΔE00 比對相似顏色的過往觀察紀錄 |
-| GET | `/api/records/insights` | ✅ 可用 | 整合分析各色類、彩度與玩具分類的寶寶反應統計 |
+| GET / POST | `/api/records` | ⏸ 預設停用 | 伺服器端觀察紀錄（SQLite `data/records.db`）。網頁版的紀錄只存在各自手機的瀏覽器裡；這組 API 沒有帳號機制，所有人會共用同一份資料，只在本機開發時以 `RECORDS_API=1` 開啟 |
+| PATCH / DELETE | `/api/records/{id}` | ⏸ 預設停用 | 編輯或刪除伺服器端觀察紀錄（同上） |
+| POST | `/api/records/similar` | ⏸ 預設停用 | 依 CIELAB ΔE00 比對相似顏色的紀錄；網頁版在手機上用相同演算法計算 |
+| GET | `/api/records/insights` | ⏸ 預設停用 | 寶寶反應統計；網頁版在手機上計算 |
 
 遇到下列情況，前端會改用瀏覽器內的估算，右上角顯示「示範模式」：
 

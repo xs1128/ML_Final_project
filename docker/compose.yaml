@@ -26,6 +26,10 @@ services:
     command: >
       uvicorn app.main:app --host 0.0.0.0 --port 8000
       --reload --reload-dir app
+    environment:
+      # 伺服器端觀察紀錄（/api/records*）：預設關閉，紀錄只存在各家長自己的手機上。
+      # 伺服器沒有帳號機制，打開後所有使用者會共用同一份紀錄，只建議在本機開發時設為 1。
+      RECORDS_API: ${RECORDS_API:-0}
     ports:
       - "127.0.0.1:8000:8000"
     healthcheck:
