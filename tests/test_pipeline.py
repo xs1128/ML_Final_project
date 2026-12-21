@@ -2,10 +2,13 @@
 
   docker compose -f docker/compose.yaml run --rm api python -m unittest discover -s tests -v
 """
+import base64
+import io
 import unittest
 from unittest import mock
 
 import numpy as np
+from PIL import Image
 from skimage.color import rgb2lab
 
 from app.pipeline import room as room_mod
@@ -195,6 +198,18 @@ class SingleObjectTests(unittest.TestCase):
         with self.stubs(boxes=dets):
             boxes = single.detect_objects(img)["boxes"]
         self.assertEqual(boxes, [{"x": 0.1, "y": 0.1, "w": 0.5, "h": 0.5, "label": "球", "score": 0.5}])
+
+    def test_outlines_number_objects_and_keep_small_on_top(self):
+        big, small = np.zeros((100, 200), bool), np.zeros((100, 200), bool)
+        big[:, :100] = True
+        small[40:60, 40:60] = True
+        with self.stubs(masks=[small, big]):
+            data = single.outline_objects(np.zeros((100, 200, 3), np.uint8), [[.25, .5, .25, .25], [0, 0, .5, 1]])["label_map"]
+            single.models.segment_boxes.assert_called_once_with(mock.ANY, [[50, 50, 100, 75], [0, 0, 100, 100]])
+        labels = np.asarray(Image.open(io.BytesIO(base64.b64decode(data.split(",")[1]))))
+        self.assertEqual([labels[50, 50], labels[5, 5], labels[5, 150]], [1, 2, 0])
+
+
 class WhiteBalanceTests(unittest.TestCase):
     def test_linear_round_trip(self):
         x = np.linspace(0, 1, 101)

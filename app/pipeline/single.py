@@ -9,7 +9,7 @@ from skimage.color import rgb2lab
 from . import models
 from .analysis import analyze_region
 from .color import chroma, color_name, hue, image_lab, lch_to_hex, to_linear
-from .room import _keep_detection, _resize
+from .room import _keep_detection, _png_b64, _resize
 
 MIN_MASK_PX = 50
 
@@ -43,6 +43,17 @@ def detect_objects(rgb: np.ndarray) -> dict:
             boxes.append({"x": round(x1 / W, 4), "y": round(y1 / H, 4), "w": round((x2 - x1) / W, 4),
                           "h": round((y2 - y1) / H, 4), "label": d["label"], "score": round(d["score"], 3)})
     return {"boxes": boxes}
+
+
+def outline_objects(rgb: np.ndarray, boxes: list[list[float]]) -> dict:
+    """boxes: normalised [x, y, w, h]. Pixel value in the map = position in `boxes`, from 1; smaller objects on top."""
+    rgb = _resize(rgb)
+    H, W = rgb.shape[:2]
+    masks = models.segment_boxes(rgb, [[x * W, y * H, (x + w) * W, (y + h) * H] for x, y, w, h in boxes])
+    label_map = np.zeros((H, W), np.uint8)
+    for i in sorted(range(len(masks)), key=lambda i: -masks[i].sum()):
+        label_map[masks[i]] = i + 1
+    return {"label_map": _png_b64(label_map)}
 
 
 def _mask_png(mask: np.ndarray) -> str:
