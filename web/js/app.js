@@ -1,3 +1,4 @@
+import "./i18n.js";
 import * as api from "./api.js";
 import { createBabyFrames, createBabyView } from "./babyview.js";
 import { initRoom } from "./room.js";

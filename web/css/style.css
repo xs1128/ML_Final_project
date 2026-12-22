@@ -1782,3 +1782,20 @@ textarea.field-input { resize: vertical; }
   .similar-card, .record-card { grid-template-columns: 60px minmax(0, 1fr); gap: 10px; padding: 12px; }
   .sim-thumb, .rec-thumb { width: 60px; height: 60px; }
 }
+
+/* ───────────────────────── English (js/i18n.js) ───────────────────────── */
+.lang-wait body { visibility: hidden; }
+#langBtn { width: 44px; height: 44px; }
+:lang(en) .mode-word { text-transform: lowercase; }
+:lang(en) .stage-strip li.current::before { content: "Now"; }
+:lang(en) :is(.hero-chip b, .suggest-list li, .lb b) { text-transform: capitalize; }
+:lang(en) .color-meta b::first-letter { text-transform: uppercase; }
+/* smallest phones: the home page has no room for the logo next to the language button */
+@media (min-width: 300px) and (max-width: 359px) {
+  body:has(.screen-home:not([hidden])) {
+    .brand { display: none; }
+    .topbar-inner { grid-template-columns: 1fr max-content; justify-items: start; gap: 4px; }
+    .topbar-right { flex-wrap: nowrap; gap: 4px; }
+    .mode label { padding: 0 6px; }
+  }
+}

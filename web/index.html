@@ -10,6 +10,14 @@
   <title>米色寶寶色彩篩選器</title>
   <link rel="stylesheet" href="css/style.css">
   <script>
+    // English is chosen: hide the page until js/i18n.js has swapped the text (or show it anyway if that never runs).
+    try {
+      if (localStorage.getItem("bbb.lang") === "en") {
+        document.documentElement.lang = "en";
+        document.documentElement.classList.add("lang-wait");
+        setTimeout(function () { document.documentElement.classList.remove("lang-wait"); }, 2500);
+      }
+    } catch (_) {}
     // Read before first paint: with motion allowed, the hero swatches start beige and hero.js colours them in.
     if (matchMedia("(prefers-reduced-motion: no-preference)").matches) {
       document.documentElement.classList.add("motion");
@@ -30,7 +38,7 @@
       try { retried = sessionStorage.getItem("boot-retry") === "1"; sessionStorage.setItem("boot-retry", "1"); } catch (_) {}
       if (!retried) return location.reload();
       var t = document.getElementById("toast");
-      if (t) { t.textContent = "網頁有檔案沒載入成功，請重新整理再試一次。"; t.classList.add("show"); }
+      if (t) { t.textContent = "網頁有檔案沒載入成功，請重新整理再試一次。 Some files did not load. Please refresh."; t.classList.add("show"); }
     }, true);
   </script>
   <script type="module" src="js/app.js"></script>
@@ -56,6 +64,7 @@
           <svg class="lucide" aria-hidden="true"><use href="icons.svg#notebook-pen"/></svg><span class="chip-text">觀察紀錄</span><span id="recordsCount" class="count-pill" hidden>0</span>
         </button>
         <button id="ageChip" class="chip" aria-haspopup="dialog" aria-label="修改寶寶月齡">6 個月</button>
+        <button id="langBtn" class="icon-btn" type="button" aria-label="Switch to English" title="English"><svg class="lucide" aria-hidden="true"><use href="icons.svg#languages"/></svg></button>
       </div>
     </div>
   </header>
