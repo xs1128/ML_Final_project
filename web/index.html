@@ -564,23 +564,35 @@
           <div class="vis">
             <span class="vis-age" id="visAge"></span>
             <strong class="vis-level" id="visLevel"><i class="vis-dot" aria-hidden="true"></i><span></span></strong>
-            <span class="vis-hint" id="visHint"></span>
-            <div class="meter" id="chromaMeter" role="img">
-              <div class="meter-head"><span>主要彩度</span><b id="chromaValue">–</b></div>
-              <div class="meter-bar"><i class="meter-pin"></i></div>
-              <div class="meter-ticks" aria-hidden="true"><span class="t-low" id="tickLow">20</span><span class="t-vivid" id="tickVivid">40</span></div>
-            </div>
+            <p class="vis-why" id="visWhy"></p>
+            <section class="why" aria-labelledby="reasonTitle">
+              <h2 id="reasonTitle"></h2>
+              <p id="whyRule"></p>
+              <div class="check-key" aria-hidden="true"><span><i class="pin pin-raw"></i>照片量到的</span><span><i class="pin"></i><span id="whyBaby"></span></span></div>
+              <ul class="checks">
+                <li class="check" id="check-color">
+                  <div class="check-head"><b>顏色鮮不鮮豔</b><span class="check-used">以這項為準</span><span class="check-level"></span></div>
+                  <div class="check-bar" aria-hidden="true"><i></i><i></i><i></i><span class="pin pin-raw"></span><span class="pin"></span></div>
+                </li>
+                <li class="check" id="check-light">
+                  <div class="check-head"><b>和背景的明暗差別</b><span class="check-used">以這項為準</span><span class="check-level"></span></div>
+                  <div class="check-bar" aria-hidden="true"><i></i><i></i><i></i><span class="pin pin-raw"></span><span class="pin"></span></div>
+                </li>
+              </ul>
+              <div class="check-scale" aria-hidden="true"><span>不太明顯</span><span>普通</span><span>明顯</span></div>
+            </section>
             <ul class="findings" id="findings"></ul>
           </div>
         </div>
 
         <section class="stage-timeline" aria-labelledby="stripTitle">
           <div class="timeline-head">
-            <h2 id="stripTitle">各月齡的明顯程度</h2>
+            <h2 id="stripTitle">月齡怎麼影響結果</h2>
             <div class="legend" aria-hidden="true">
               <span class="lvl-high"><i></i>明顯</span><span class="lvl-mid"><i></i>普通</span><span class="lvl-low"><i></i>不太明顯</span>
             </div>
           </div>
+          <p class="age-effect"><b id="ageEffect"></b> 量到的顏色不會變，變的是寶寶的視覺能力。</p>
           <ol class="stage-strip" id="stageStrip"></ol>
         </section>
       </div>
@@ -679,7 +691,9 @@
       </details>
 
       <details class="result-sec disclosure metrics-sec">
-        <summary><span class="band-title">色彩指標</span></summary>
+        <summary><span class="band-title">詳細數字和算法</span></summary>
+        <ol class="calc-steps" id="howSteps"></ol>
+        <p class="muted small">這個結果來自固定的規則，不是 AI 模型的預測。規則依幼教系整理的研究資料設計，門檻數字還在等幼教系確認。</p>
         <ul class="metrics" id="featureTable" aria-label="色彩指標與門檻"></ul>
         <p class="muted small" id="featureNote"></p>
       </details>
