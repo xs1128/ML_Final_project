@@ -487,16 +487,24 @@
           </section>
         </div>
 
+        </details>
+
         <div class="arch">
           <h3 class="method-sub">系統架構</h3>
-          <ol class="arch-line">
-            <li><b>手機瀏覽器</b><small>拍照、顯示結果、算寶寶視角</small></li>
-            <li><b>Caddy</b><small>HTTPS、靜態網頁、轉送 /api</small></li>
-            <li><b>FastAPI</b><small>Docker，本機 RTX 4050</small></li>
-          </ol>
-          <p class="arch-note">照片只在記憶體中處理，伺服器不留存。連不到伺服器時，網頁改用示範模式，在瀏覽器裡估算。</p>
+          <p class="arch-lede">照片送出去，顏色傳回來。伺服器不留照片。</p>
+          <div class="route">
+            <svg class="wide" viewBox="0 0 800 312" aria-hidden="true"><path d="M60 134H390C560 134 550 54 720 54"/><path class="ask" d="M390 134C560 134 550 214 720 214"/></svg>
+            <svg class="tall" viewBox="0 0 280 470" aria-hidden="true"><path d="M140 46V206C140 300 62 270 62 366"/><path class="ask" d="M140 206C140 300 218 270 218 366"/></svg>
+            <img class="parcel parcel-photo" src="samples/colorful.jpg" alt="" loading="lazy">
+            <span class="parcel parcel-colors" aria-hidden="true"><i></i><i></i><i></i><i></i></span>
+            <ul>
+              <li class="stop s-phone"><span class="tile"><span class="mark" aria-hidden="true"><i></i><i></i><i></i><i></i></span></span><b>手機</b><small>拍照、看結果</small></li>
+              <li class="stop s-gate"><span class="tile"><svg class="logo" aria-hidden="true"><use href="icons.svg#logo-caddy"/></svg></span><b>Caddy</b><small>加密大門</small></li>
+              <li class="stop s-api"><span class="tile"><svg class="logo" aria-hidden="true"><use href="icons.svg#logo-fastapi"/></svg></span><b>顏色分析</b><small>FastAPI</small></li>
+              <li class="stop s-ai"><span class="tile"><svg class="logo" aria-hidden="true"><use href="icons.svg#logo-qwen"/></svg></span><b>AI 建議</b><small>Qwen，按了才用</small></li>
+            </ul>
+          </div>
         </div>
-        </details>
       </section>
 
           <details class="disclosure tips">
